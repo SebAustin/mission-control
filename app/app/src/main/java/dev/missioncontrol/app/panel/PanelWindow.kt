@@ -41,7 +41,7 @@ fun PanelWindow(panelId: String?) {
     DisposableEffect(panelId) {
         onDispose { panelId?.let { PanelWindows.onPanelWindowDisposed(it, context.findActivity()?.isFinishing == true) } }
     }
-    if (panelId == PanelWindows.SYSTEM_PANEL_TAG) {
+    if (PanelWindows.isSystemTag(panelId)) {
         SystemPanelWindow()
         return
     }
@@ -51,11 +51,11 @@ fun PanelWindow(panelId: String?) {
         Text(text = stringResource(R.string.panel_unavailable), modifier = Modifier.padding(32.dp))
         return
     }
-    PanelBody(panel)
+    PanelBody(panel, isSample = briefing?.isSample == true)
 }
 
 @Composable
-private fun PanelBody(panel: Panel) {
+private fun PanelBody(panel: Panel, isSample: Boolean) {
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -64,6 +64,7 @@ private fun PanelBody(panel: Panel) {
             Text(text = panel.title, fontSize = 28.sp, modifier = Modifier.weight(1f))
             ExpandControl(panel)
         }
+        if (isSample) Text(text = stringResource(R.string.sample_label), fontSize = 14.sp)
         when (val content = panel.content) {
             is PanelContent.Summary -> Text(text = content.text, fontSize = 20.sp, lineHeight = 30.sp)
             is PanelContent.Sources -> SourcesList(content.items)
@@ -164,7 +165,8 @@ private fun HistoryPanel() {
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(text = item.question, fontSize = 19.sp, lineHeight = 25.sp)
-                    Text(text = HistoryFormat.date(item.createdAt), fontSize = 14.sp)
+                    val date = HistoryFormat.date(item.createdAt)
+                    Text(text = if (item.isSample) stringResource(R.string.history_sample, date) else date, fontSize = 14.sp)
                 }
                 Button(onClick = { session?.openSaved(item.id) }) { Text(text = stringResource(R.string.history_open)) }
                 Button(onClick = { session?.deleteSaved(item.id) }) { Text(text = stringResource(R.string.history_delete)) }

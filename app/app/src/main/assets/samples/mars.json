@@ -1,0 +1,119 @@
+{
+  "id": "sample-mars",
+  "question": "Why is Mars red?",
+  "createdAt": "2026-12-06T16:55:41.078Z",
+  "isSample": true,
+  "panels": [
+    {
+      "id": "mars-1",
+      "type": "summary",
+      "title": "Mars Is Red Because Its Dust Rusted",
+      "slot": "center",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "text": "Mars looks red because its surface is covered in iron-rich dust that has oxidised, which is essentially rust. This iron oxide was broken down into fine dust and spread around the planet by Martian winds, which are still moving it today. It is the same kind of compound that gives rust and blood their reddish tint."
+      }
+    },
+    {
+      "id": "mars-2",
+      "type": "summary",
+      "title": "Old View: Dry Hematite",
+      "slot": "left",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "text": "For a long time, many planetary scientists thought the colour came from hematite, a dry form of iron oxide. Spacecraft observations of the dust had not found evidence of water. The idea was that hematite formed slowly through reactions with the atmosphere over billions of years, after Mars had dried up."
+      }
+    },
+    {
+      "id": "mars-3",
+      "type": "summary",
+      "title": "New View: Water-Bearing Ferrihydrite",
+      "slot": "right",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "text": "A 2025 study in Nature Communications found the red colour is better explained by ferrihydrite, an iron oxide that contains water. Researchers made replica Martian dust in the lab from different iron oxides and compared it with spacecraft data. They also reported that ferrihydrite stays stable under present-day Martian conditions."
+      }
+    },
+    {
+      "id": "mars-4",
+      "type": "summary",
+      "title": "Why the Difference Matters",
+      "slot": "below",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "text": "Ferrihydrite needs water to form, so Mars probably rusted while liquid water was still present, not after it dried out. This changes the picture of Mars's history and raises new questions about whether it was once suitable for life. Samples returned to Earth, such as those collected by the Perseverance rover, could help settle the question."
+      }
+    },
+    {
+      "id": "mars-5",
+      "type": "sources",
+      "title": "Sources",
+      "slot": "farRight",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "items": [
+          {
+            "title": "New theory as to why Mars is red",
+            "url": "https://www.skyatnightmagazine.com/news/mars-red-ferrihydrite",
+            "publisher": "skyatnightmagazine.com"
+          },
+          {
+            "title": "Why is Mars red? New study sheds light on the planet’s rusty hue",
+            "url": "https://www.ynetnews.com/health_science/article/sjdmdifjkx",
+            "publisher": "ynetnews.com"
+          },
+          {
+            "title": "Why is Mars Red? New Study Suggests an Answer",
+            "url": "https://www.seti.org/news/why-is-mars-red-new-study-suggests-an-answer/",
+            "publisher": "seti.org"
+          },
+          {
+            "title": "Why Mars is red … and the exciting possibilities for life",
+            "url": "https://earthsky.org/space/mars-is-red-ferrihydrite-iron-oxides-water-astrobiology/",
+            "publisher": "earthsky.org"
+          },
+          {
+            "title": "New Research Makes Strongest Case Yet for Why Mars Is Red",
+            "url": "https://news.uark.edu/articles/75743/new-research-makes-strongest-case-yet-for-why-mars-is-red",
+            "publisher": "news.uark.edu"
+          },
+          {
+            "title": "Why is Mars red? Our old understanding might be wrong.",
+            "url": "https://www.popsci.com/science/why-is-mars-red/",
+            "publisher": "popsci.com"
+          },
+          {
+            "title": "Detection of ferrihydrite in Martian red dust records ancient cold and wet conditions on Mars",
+            "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11861699/",
+            "publisher": "ncbi.nlm.nih.gov"
+          },
+          {
+            "title": "Why is Mars red? A new clue to the history of…",
+            "url": "https://www.planetary.org/planetary-radio/2025-why-is-mars-red",
+            "publisher": "planetary.org"
+          },
+          {
+            "title": "ESA - Have we been wrong about why Mars is red?",
+            "url": "https://www.esa.int/Science_Exploration/Space_Science/Mars_Express/Have_we_been_wrong_about_why_Mars_is_red",
+            "publisher": "esa.int"
+          },
+          {
+            "title": "We Finally Know Why Mars Is Red, Scientists Say",
+            "url": "https://www.forbes.com/sites/jamiecartereurope/2025/02/25/we-finally-know-why-mars-is-red-scientists-say/",
+            "publisher": "forbes.com"
+          }
+        ]
+      }
+    }
+  ]
+}

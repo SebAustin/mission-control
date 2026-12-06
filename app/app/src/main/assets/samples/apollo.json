@@ -1,0 +1,147 @@
+{
+  "id": "sample-apollo",
+  "question": "What were the key milestones of the Apollo program?",
+  "createdAt": "2026-12-06T18:03:11.720Z",
+  "isSample": true,
+  "panels": [
+    {
+      "id": "apollo-1",
+      "type": "summary",
+      "title": "Apollo: From Kennedy's Goal to Moon Landings",
+      "slot": "center",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "text": "The Apollo program was NASA's human spaceflight program that landed the first people on the Moon in 1969. It began with President John F. Kennedy's 1961 goal of a crewed lunar landing before the end of the decade. After uncrewed tests and the loss of the Apollo 1 crew in a 1967 ground fire, crewed flights built up step by step to Apollo 11's landing in July 1969. Between 1969 and 1972, twelve astronauts walked on the lunar surface."
+      }
+    },
+    {
+      "id": "apollo-2",
+      "type": "summary",
+      "title": "Setbacks Along the Way",
+      "slot": "right",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "text": "In January 1967, a cabin fire during a ground test killed the three-person crew of Apollo 1, and the spacecraft was redesigned. In April 1970, Apollo 13 had to abort its landing after an oxygen tank exploded, but the crew returned safely."
+      }
+    },
+    {
+      "id": "apollo-3",
+      "type": "timeline",
+      "title": "Key Apollo Program Milestones",
+      "slot": "left",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "entries": [
+          {
+            "date": "1961-05",
+            "label": "Kennedy sets goal of landing a person on the Moon"
+          },
+          {
+            "date": "1961-10-27",
+            "label": "First Saturn rocket flies an uncrewed suborbital test"
+          },
+          {
+            "date": "1967-01",
+            "label": "Apollo 1 cabin fire kills three crew members"
+          },
+          {
+            "date": "1967-11",
+            "label": "Apollo 4: first Saturn V flight, uncrewed"
+          },
+          {
+            "date": "1968-10",
+            "label": "Apollo 7: first crewed Apollo flight, in Earth orbit"
+          },
+          {
+            "date": "1968-12",
+            "label": "Apollo 8: first crewed flight to orbit the Moon"
+          },
+          {
+            "date": "1969-05",
+            "label": "Apollo 10 rehearses the landing in lunar orbit"
+          },
+          {
+            "date": "1969-07-20",
+            "label": "Apollo 11: Armstrong and Aldrin first walk on the Moon"
+          },
+          {
+            "date": "1970-04",
+            "label": "Apollo 13 aborts landing after oxygen tank explosion"
+          },
+          {
+            "date": "1971-07",
+            "label": "Apollo 15 first uses the Lunar Roving Vehicle"
+          },
+          {
+            "date": "1972-12",
+            "label": "Apollo 17: last crewed Moon landing"
+          }
+        ]
+      }
+    },
+    {
+      "id": "apollo-4",
+      "type": "sources",
+      "title": "Apollo Program Sources",
+      "slot": "farRight",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "items": [
+          {
+            "title": "The Top Apollo Program Milestones",
+            "url": "https://www.discovermagazine.com/apollo-milestones-18110",
+            "publisher": "discovermagazine.com"
+          },
+          {
+            "title": "Apollo program",
+            "url": "https://en.wikipedia.org/wiki/Apollo_program",
+            "publisher": "en.wikipedia.org"
+          },
+          {
+            "title": "Apollo Program Guide: Missions, Crews, Rockets & Legacy",
+            "url": "https://www.spacelaunchschedule.com/news/apollo-program-rocket-launches/",
+            "publisher": "spacelaunchschedule.com"
+          },
+          {
+            "title": "Apollo Expeditions to the Moon: Key Events in Apollo",
+            "url": "https://www.american-spacecraft.org/documents/sp-350/events.html",
+            "publisher": "american-spacecraft.org"
+          },
+          {
+            "title": "The Apollo Program: How NASA sent astronauts to the moon",
+            "url": "https://www.space.com/apollo-program-overview.html",
+            "publisher": "space.com"
+          },
+          {
+            "title": "Project Apollo",
+            "url": "https://www.planetary.org/space-missions/apollo",
+            "publisher": "planetary.org"
+          },
+          {
+            "title": "NASA Apollo Program: Moon Landing Missions and Timeline",
+            "url": "https://newspacetracker.com/apollo/",
+            "publisher": "newspacetracker.com"
+          },
+          {
+            "title": "The Apollo Program Dates: A Comprehensive Timeline of NASA's Iconic Lunar Missions - Apollo11Space",
+            "url": "https://apollo11space.com/the-apollo-program-dates-a-comprehensive-timeline-of-nasas-iconic-lunar-missions/",
+            "publisher": "apollo11space.com"
+          },
+          {
+            "title": "0% found this document useful (0 votes)",
+            "url": "https://www.scribd.com/document/577270144/Apollo-Program",
+            "publisher": "scribd.com"
+          }
+        ]
+      }
+    }
+  ]
+}

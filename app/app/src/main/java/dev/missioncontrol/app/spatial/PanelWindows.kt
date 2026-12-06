@@ -34,8 +34,16 @@ object PanelWindows {
     const val PANEL_ID = "Panel"
     const val ARG_PANEL_ID = "panelId"
 
-    /** Window tag (and bundle panelId) used for the single System Panel slot. */
-    const val SYSTEM_PANEL_TAG = "system"
+    /**
+     * Prefix of System Panel window tags. Each System Panel gets a fresh tag ("system-1", "system-2"…): closing a
+     * window is asynchronous, and the SDK rejects opening a tag whose previous window is still closing.
+     */
+    const val SYSTEM_TAG_PREFIX = "system-"
+
+    fun isSystemTag(panelId: String?): Boolean = panelId?.startsWith(SYSTEM_TAG_PREFIX) == true
+
+    private var systemSequence = 0
+    private var systemTag: String? = null
 
     private val current = MutableStateFlow<Briefing?>(null)
     val briefing: StateFlow<Briefing?> = current.asStateFlow()
@@ -104,7 +112,9 @@ object PanelWindows {
         closeAll(navigator)
         currentSystem.value = panel
         synchronized(lock) { pending.addLast(LayoutPlanner.place(Slot.CENTER, emptySet())) }
-        navigator.openWindowContainer(PANEL_ID, SYSTEM_PANEL_TAG, Bundle().apply { putString(ARG_PANEL_ID, SYSTEM_PANEL_TAG) })
+        val tag = "$SYSTEM_TAG_PREFIX${++systemSequence}"
+        systemTag = tag
+        navigator.openWindowContainer(PANEL_ID, tag, Bundle().apply { putString(ARG_PANEL_ID, tag) })
     }
 
     /** Closes these Panels' windows (the app's own close, so it isn't reported as a user's). */
@@ -121,25 +131,28 @@ object PanelWindows {
         if (!finishing) return
         val expected = synchronized(lock) { expectedCloses.remove(panelId) }
         if (expected) return
-        if (panelId == SYSTEM_PANEL_TAG) systemClosedByUser.tryEmit(Unit) else closedByUser.tryEmit(panelId)
+        if (isSystemTag(panelId)) systemClosedByUser.tryEmit(Unit) else closedByUser.tryEmit(panelId)
     }
 
     /** Closes the System Panel's window, if one is showing. */
     fun closeSystem(navigator: SpatialNavigator) {
         if (currentSystem.value == null) return
-        synchronized(lock) { expectedCloses += SYSTEM_PANEL_TAG }
-        navigator.closeWindowContainer(PANEL_ID, SYSTEM_PANEL_TAG)
+        val tag = systemTag ?: return
+        synchronized(lock) { expectedCloses += tag }
+        navigator.closeWindowContainer(PANEL_ID, tag)
+        systemTag = null
         currentSystem.value = null
     }
 
     fun closeAll(navigator: SpatialNavigator) {
         val open = current.value?.panels.orEmpty().filterNot { it.closed }.map { it.id } +
-            listOfNotNull(SYSTEM_PANEL_TAG.takeIf { currentSystem.value != null })
+            listOfNotNull(systemTag.takeIf { currentSystem.value != null })
         synchronized(lock) { expectedCloses += open }
         navigator.closeWindowContainer(PANEL_ID, null)
         synchronized(lock) { pending.clear() }
         current.value = null
         currentSystem.value = null
+        systemTag = null
     }
 
     /** The `placement` lambda for the Panel container. */

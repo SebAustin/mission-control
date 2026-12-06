@@ -17,6 +17,11 @@ import dev.missioncontrol.app.briefing.Briefing
 import dev.missioncontrol.app.briefing.FailureReason
 import dev.missioncontrol.app.debug.DebugAutoAsk
 import dev.missioncontrol.app.history.FileBriefingStore
+import dev.missioncontrol.app.history.PrefsSeedMemory
+import dev.missioncontrol.app.history.SampleSeeder
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -82,10 +87,19 @@ fun MissionControlBar() {
 
     // First launch greets the user; then, in debug builds only, run a command dropped in by adb (see DebugAutoAsk).
     LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val app = context.applicationContext
+            try {
+                SampleSeeder.seedOnce(FileBriefingStore(File(app.filesDir, "briefings")), SampleSeeder.bundled(app), PrefsSeedMemory(app))
+            } catch (e: IOException) {
+                Log.w(LOG_TAG, "Couldn't seed the Sample Briefings", e)
+            }
+        }
         session.showWelcomeIfFirstLaunch()
         when (val command = DebugAutoAsk.consume(context.applicationContext)) {
             null -> Unit
             ":history" -> session.showHistory()
+            in Regex(":open (\\S+)") -> session.openSaved(command.removePrefix(":open ").trim())
             ":example 1", ":example 2", ":example 3" -> {
                 val examples = context.resources.getStringArray(R.array.welcome_examples)
                 session.askExample(examples[command.last().digitToInt() - 1])
@@ -123,3 +137,5 @@ private fun expandNoticeFor(reason: FailureReason): Int = when (reason) {
     FailureReason.NETWORK, FailureReason.TIMEOUT -> R.string.expand_failed_network
     else -> R.string.expand_failed
 }
+
+private operator fun Regex.contains(text: String?): Boolean = text != null && matches(text)

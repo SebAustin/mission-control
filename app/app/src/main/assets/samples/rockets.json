@@ -1,0 +1,212 @@
+{
+  "id": "sample-rockets",
+  "question": "How do reusable rockets land?",
+  "createdAt": "2026-12-06T16:56:29.008Z",
+  "isSample": true,
+  "panels": [
+    {
+      "id": "rockets-1",
+      "type": "summary",
+      "title": "Boosters fly themselves back using engines",
+      "slot": "center",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "text": "Most reusable rockets use propulsive landing, where only the first stage, the booster, returns. After separating from the upper stage, it relights its own engines to steer, slow down and touch down upright on a landing pad or an uncrewed drone ship at sea. SpaceX's Falcon 9 is the best-documented example, and its return happens in several phases."
+      }
+    },
+    {
+      "id": "rockets-2",
+      "type": "summary",
+      "title": "Four phases of a Falcon 9 landing",
+      "slot": "left",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "text": "First the booster flips and may fire three engines in a boostback burn to head toward land or shorten its trip downrange. At about 70 km it lights three engines for an entry burn, ending around 40 km, to limit heat and aerodynamic damage. Grid fins then steer it as it falls. At about 8 km the landing burn begins, timed so speed reaches nearly zero at the ground as four legs unfold."
+      }
+    },
+    {
+      "id": "rockets-3",
+      "type": "summary",
+      "title": "Land or sea, depending on payload",
+      "slot": "right",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "text": "On missions returning to the launch site, the boostback burn reverses the booster's path toward land. For sea landings, a shorter burn only reduces how far it travels downrange. With very heavy payloads, the booster skips the boostback burn and lands on a ship positioned much farther out."
+      }
+    },
+    {
+      "id": "rockets-4",
+      "type": "chart",
+      "title": "Falcon 9 landing burn start altitudes",
+      "slot": "below",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "kind": "bar",
+        "xLabel": "Landing event",
+        "yLabel": "Altitude (km)",
+        "points": [
+          {
+            "label": "Entry burn starts",
+            "value": 70.0
+          },
+          {
+            "label": "Entry burn ends",
+            "value": 40.0
+          },
+          {
+            "label": "Landing burn starts",
+            "value": 8.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "rockets-5",
+      "type": "sources",
+      "title": "Sources",
+      "slot": "farLeft",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "items": [
+          {
+            "title": "How SpaceX Lands a Falcon 9 Rocket, in 6 Steps",
+            "url": "https://www.inverse.com/article/33904-how-spacex-lands-a-falcon-9-rocket-in-6-steps",
+            "publisher": "inverse.com"
+          },
+          {
+            "title": "SpaceX Falcon 9 Downrange Propulsive Landing - ZLSA Design",
+            "url": "https://zlsadesign.com/infographic/trajectory/spacex-falcon9-booster-dpl/",
+            "publisher": "zlsadesign.com"
+          },
+          {
+            "title": "Falcon 9 B1050",
+            "url": "https://en.wikipedia.org/wiki/Falcon_9_B1050",
+            "publisher": "en.wikipedia.org"
+          },
+          {
+            "title": "Falcon 9 v1.1",
+            "url": "https://en.wikipedia.org/wiki/Falcon_9_v1.1",
+            "publisher": "en.wikipedia.org"
+          },
+          {
+            "title": "Falcon 9 Full Thrust",
+            "url": "https://en.wikipedia.org/wiki/Falcon_9_Full_Thrust",
+            "publisher": "en.wikipedia.org"
+          },
+          {
+            "title": "How SpaceX lands their Falcon 9 rockets with…",
+            "url": "https://theaviatorsgroup.com/blog/how-spacex-lands-their-falcon-9-rockets-with-incredible-accuracy/",
+            "publisher": "theaviatorsgroup.com"
+          },
+          {
+            "title": "Falcon 9 Reuse Explained: How SpaceX Made Booster Landings Routine",
+            "url": "https://nemothia.com/falcon-9-reuse-explained/",
+            "publisher": "nemothia.com"
+          },
+          {
+            "title": "Falcon 9 flight 20",
+            "url": "https://en.wikipedia.org/wiki/Falcon_9_flight_20",
+            "publisher": "en.wikipedia.org"
+          },
+          {
+            "title": "List of Falcon 9 first-stage boosters",
+            "url": "https://en.wikipedia.org/wiki/List_of_Falcon_9_first-stage_boosters",
+            "publisher": "en.wikipedia.org"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rockets-6",
+      "type": "summary",
+      "title": "Fins steer the fall, engine steers the landing",
+      "slot": "center",
+      "parentId": "rockets-1",
+      "depth": 1,
+      "closed": false,
+      "content": {
+        "text": "Once the booster falls back into the air, four fold-out grid fins near its top steer it sideways toward the landing site during the unpowered drop from about 30 km to about 3 km. In the final burn below about 3 km, steering comes mainly from tilting the engine to aim its thrust, with small cold-gas thrusters making fine adjustments. Satellite positioning and motion sensors track the booster throughout, and radar is added for the last few kilometres."
+      }
+    },
+    {
+      "id": "rockets-7",
+      "type": "summary",
+      "title": "Why the final burn allows no second try",
+      "slot": "center",
+      "parentId": "rockets-1",
+      "depth": 1,
+      "closed": false,
+      "content": {
+        "text": "By landing time the nearly empty booster is so light that one Merlin engine at its lowest setting still pushes harder than the booster weighs, so it cannot hover. The burn is instead timed so speed reaches zero exactly at touchdown, a technique called a hoverslam or suicide burn. The onboard computer constantly recalculates the best path using a maths method called convex optimisation, going from sensor readings to fin and engine moves in a fraction of a second."
+      }
+    },
+    {
+      "id": "rockets-8",
+      "type": "sources",
+      "title": "Sources on booster landing control",
+      "slot": "center",
+      "parentId": "rockets-1",
+      "depth": 1,
+      "closed": false,
+      "content": {
+        "items": [
+          {
+            "title": "Ijcope",
+            "url": "https://ijcope.org/wp-content/uploads/2026/09/Autonomous-Rocket-Landing-A-Comprehensive-Survey-of-Guidance-Navigation-Control-Algorithms-and-Sensor-Fusion-Techniques-in-SpaceX-Falcon-9.pdf",
+            "publisher": "ijcope.org"
+          },
+          {
+            "title": "[Technical Explanation] The Inside Story of the SpaceX Falcon 9 Booster Landing That Defied the \"Absolutely Impossible\"｜Jun Sekiguchi",
+            "url": "https://note.com/jrs1188/n/n44a774c7459c?hl=en",
+            "publisher": "note.com"
+          },
+          {
+            "title": "From Expendable to Reusable: An Engineering Analysis of Propulsive Landing in SpaceX’s Falcon 9",
+            "url": "https://www.arjonline.org/admin/assets/open-access/from-expendable-to-reusable-an-engineering-analysis-of-propulsive-landing-in-spacex-falcon-9_848256498.pdf",
+            "publisher": "arjonline.org"
+          },
+          {
+            "title": "An Engineering Analysis of Propulsive Landing in ...",
+            "url": "https://www.arjonline.org/admin/assets/open-access/from-expendable-to-reusable-an-engineering-analysis-of-propulsive-landing-in-spacex-falcon-9_263156799.pdf",
+            "publisher": "arjonline.org"
+          },
+          {
+            "title": "Condensed PIPG Sequential Convex Optimization for Reusable-Rocket Powered Landing with Strong Aerodynamics",
+            "url": "https://arxiv.org/pdf/2608.15582",
+            "publisher": "arxiv.org"
+          },
+          {
+            "title": "Convex Optimization for Trajectory Generation",
+            "url": "https://arxiv.org/pdf/2106.09125",
+            "publisher": "arxiv.org"
+          },
+          {
+            "title": "Falcon 9 v1.1",
+            "url": "https://en.wikipedia.org/wiki/Falcon_9_v1.1",
+            "publisher": "en.wikipedia.org"
+          },
+          {
+            "title": "Dual-Thrust Switching Analytical Guidance Algorithm for Powered Landing with Attitude Smoothness Optimization",
+            "url": "https://arxiv.org/pdf/2608.16000",
+            "publisher": "arxiv.org"
+          },
+          {
+            "title": "How SpaceX Lands Rockets: The Engineering Behind Reusability",
+            "url": "https://spacenexus.us/blog/how-spacex-lands-rockets-engineering-reusability",
+            "publisher": "spacenexus.us"
+          }
+        ]
+      }
+    }
+  ]
+}

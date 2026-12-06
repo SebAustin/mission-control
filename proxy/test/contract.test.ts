@@ -23,6 +23,17 @@ describe("Briefing contract (shared fixtures)", () => {
   }
 });
 
+describe("bundled Sample Briefings", () => {
+  const samplesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../app/app/src/main/assets/samples");
+  for (const name of readdirSync(samplesDir).filter((f) => f.endsWith(".json"))) {
+    it(`${name} passes the Briefing contract and is marked as a Sample`, () => {
+      const parsed = BriefingSchema.safeParse(JSON.parse(readFileSync(path.join(samplesDir, name), "utf8")));
+      expect(parsed.error?.issues ?? []).toEqual([]);
+      expect(parsed.data?.isSample).toBe(true);
+    });
+  }
+});
+
 describe("Briefing contract rules", () => {
   const valid = load("valid-summary-and-sources-briefing.json") as { panels: Record<string, unknown>[] };
   const issues = (name: string) =>
