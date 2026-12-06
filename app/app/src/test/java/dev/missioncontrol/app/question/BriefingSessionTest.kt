@@ -42,6 +42,8 @@ class BriefingSessionTest {
         override suspend fun showMore(briefing: Briefing, newPanelIds: List<String>) { shown.add(newPanelIds) }
         val closedWindows = mutableListOf<String>()
         override fun closeWindows(panelIds: List<String>) { closedWindows += panelIds }
+        var systemClosed = 0
+        override fun closeSystem() { systemClosed++ }
     }
 
     private class ScriptedSource(vararg outcomes: BriefingOutcome) : BriefingSource {
@@ -66,12 +68,18 @@ class BriefingSessionTest {
         override suspend fun expand(request: ExpandRequest, current: Briefing): ExpandOutcome = outcome(request, current).also { requests += request }
     }
 
+    private class MemoryWelcome(var seen: Boolean = false) : WelcomeMemory {
+        override fun isSeen() = seen
+        override fun markSeen() { seen = true }
+    }
+
     private fun TestScope.session(
         source: BriefingSource,
         display: BriefingDisplay,
         store: BriefingStore = MemoryStore(),
         expander: PanelExpander = FakeExpander { _, _ -> ExpandOutcome.Failed(FailureReason.UPSTREAM) },
-    ) = BriefingSession(source, expander, display, store, this, StandardTestDispatcher(testScheduler))
+        welcome: WelcomeMemory = MemoryWelcome(seen = true),
+    ) = BriefingSession(source, expander, display, store, welcome, this, StandardTestDispatcher(testScheduler))
 
     @Test
     fun `a ready Briefing is shown and the session stops asking`() = runTest {
@@ -276,5 +284,62 @@ class BriefingSessionTest {
 
         assertTrue(display.closedWindows.isEmpty())
         assertSame(savedBefore, store.saved.getValue("b1"))
+    }
+
+    @Test
+    fun `the Welcome Panel shows on first launch only`() = runTest {
+        val display = FakeDisplay()
+        session(ScriptedSource(), display, welcome = MemoryWelcome(seen = false)).showWelcomeIfFirstLaunch()
+        advanceUntilIdle()
+        assertEquals(listOf<Any>(SystemPanel.Welcome), display.shown)
+
+        val later = FakeDisplay()
+        session(ScriptedSource(), later, welcome = MemoryWelcome(seen = true)).showWelcomeIfFirstLaunch()
+        advanceUntilIdle()
+        assertTrue(later.shown.isEmpty())
+    }
+
+    @Test
+    fun `dismissing the Welcome Panel remembers it and closes it`() = runTest {
+        val welcome = MemoryWelcome()
+        val display = FakeDisplay()
+        val session = session(ScriptedSource(), display, welcome = welcome)
+        session.showWelcomeIfFirstLaunch()
+        advanceUntilIdle()
+
+        session.dismissWelcome()
+
+        assertTrue(welcome.seen)
+        assertEquals(1, display.systemClosed)
+    }
+
+    @Test
+    fun `tapping an example remembers the Welcome, fills the Question Bar and asks`() = runTest {
+        val welcome = MemoryWelcome()
+        val source = ScriptedSource(BriefingOutcome.Ready(briefing))
+        val display = FakeDisplay()
+        val session = session(source, display, welcome = welcome)
+        session.showWelcomeIfFirstLaunch()
+        advanceUntilIdle()
+
+        session.askExample("How do rockets land?")
+        assertEquals("How do rockets land?", session.state.value.prefill)
+        advanceUntilIdle()
+
+        assertTrue(welcome.seen)
+        assertEquals(listOf("How do rockets land?"), source.asked)
+        assertEquals(briefing, display.shown.last())
+    }
+
+    @Test
+    fun `closing the Welcome window with its close button also remembers it`() = runTest {
+        val welcome = MemoryWelcome()
+        val session = session(ScriptedSource(), FakeDisplay(), welcome = welcome)
+        session.showWelcomeIfFirstLaunch()
+        advanceUntilIdle()
+
+        session.systemPanelClosed()
+
+        assertTrue(welcome.seen)
     }
 }

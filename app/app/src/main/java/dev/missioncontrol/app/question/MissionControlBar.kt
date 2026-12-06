@@ -51,13 +51,15 @@ fun MissionControlBar() {
 
             override fun closeWindows(panelIds: List<String>) = PanelWindows.closeWindows(panelIds, navigator)
 
+            override fun closeSystem() = PanelWindows.closeSystem(navigator)
+
             override suspend fun showMore(briefing: Briefing, newPanelIds: List<String>) {
                 Log.i(LOG_TAG, "Expanded with ${newPanelIds.size} children")
                 PanelWindows.showMore(briefing, newPanelIds, navigator)
             }
         }
         val store = FileBriefingStore(File(context.applicationContext.filesDir, "briefings"))
-        BriefingSession(source, source, display, store, scope)
+        BriefingSession(source, source, display, store, PrefsWelcomeMemory(context.applicationContext), scope)
     }
     DisposableEffect(session) {
         BriefingSession.active.value = session
@@ -68,6 +70,9 @@ fun MissionControlBar() {
     // A Panel window closed by the user cascades to its descendants. The short pause lets an app shutdown
     // (which closes every window, this one included) cancel this coroutine before anything is marked closed.
     LaunchedEffect(session) {
+        PanelWindows.userClosedSystemPanel.collect { session.systemPanelClosed() }
+    }
+    LaunchedEffect(session) {
         PanelWindows.userClosedPanels.collect { panelId ->
             delay(CLOSE_SETTLE_MS)
             Log.i(LOG_TAG, "Panel closed by the user: $panelId")
@@ -75,11 +80,16 @@ fun MissionControlBar() {
         }
     }
 
-    // Debug builds only (see DebugAutoAsk): run a command dropped in by adb, once, at startup.
+    // First launch greets the user; then, in debug builds only, run a command dropped in by adb (see DebugAutoAsk).
     LaunchedEffect(Unit) {
+        session.showWelcomeIfFirstLaunch()
         when (val command = DebugAutoAsk.consume(context.applicationContext)) {
             null -> Unit
             ":history" -> session.showHistory()
+            ":example 1", ":example 2", ":example 3" -> {
+                val examples = context.resources.getStringArray(R.array.welcome_examples)
+                session.askExample(examples[command.last().digitToInt() - 1])
+            }
             ":expand-latest" -> {
                 session.showHistory()
                 session.state.map { it.history }.first { it.isNotEmpty() }.firstOrNull()?.let { session.openSaved(it.id) }
@@ -102,6 +112,7 @@ fun MissionControlBar() {
             else -> state.notice?.let { stringResource(expandNoticeFor(it)) }
         },
         onAsk = session::ask,
+        prefill = state.prefill,
         onHistory = session::showHistory,
     )
 }

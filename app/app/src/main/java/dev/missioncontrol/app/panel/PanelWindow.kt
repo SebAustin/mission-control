@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +99,7 @@ private fun SystemPanelWindow() {
     when (val shown = panel) {
         is SystemPanel.Error -> ErrorPanel(shown)
         SystemPanel.History -> HistoryPanel()
+        SystemPanel.Welcome -> WelcomePanel()
         null -> Text(text = stringResource(R.string.panel_unavailable), modifier = Modifier.padding(32.dp))
     }
 }
@@ -116,6 +118,27 @@ private fun ErrorPanel(shown: SystemPanel.Error) {
             Button(onClick = { session?.retry() }, enabled = session != null && !isRetrying) {
                 Text(text = stringResource(if (isRetrying) R.string.error_retrying else R.string.error_retry))
             }
+        }
+    }
+}
+
+/** First launch: what Mission Control does, how to handle Panels, and three Questions to try without typing. */
+@Composable
+private fun WelcomePanel() {
+    val session by BriefingSession.active.collectAsState()
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(text = stringResource(R.string.welcome_title), fontSize = 28.sp)
+        Text(text = stringResource(R.string.welcome_pitch), fontSize = 20.sp, lineHeight = 28.sp)
+        Text(text = stringResource(R.string.welcome_hint), fontSize = 16.sp, lineHeight = 22.sp)
+        Text(text = stringResource(R.string.welcome_try), fontSize = 16.sp)
+        stringArrayResource(R.array.welcome_examples).forEach { example ->
+            Button(onClick = { session?.askExample(example) }, enabled = session != null) { Text(text = example) }
+        }
+        Button(onClick = { session?.dismissWelcome() }, enabled = session != null) {
+            Text(text = stringResource(R.string.welcome_dismiss))
         }
     }
 }

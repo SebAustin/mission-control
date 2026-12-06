@@ -11,6 +11,9 @@ sealed interface SystemPanel {
 
     /** The list of saved Briefings. */
     data object History : SystemPanel
+
+    /** First-launch greeting with example Questions. */
+    data object Welcome : SystemPanel
 }
 
 object SystemPanels {

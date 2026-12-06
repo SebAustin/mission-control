@@ -32,6 +32,8 @@ interface BriefingDisplay {
     suspend fun showMore(briefing: Briefing, newPanelIds: List<String>)
     /** Close these Panels' windows (descendants of a Panel the user closed). */
     fun closeWindows(panelIds: List<String>)
+    /** Close the System Panel on screen, if any. */
+    fun closeSystem()
 }
 
 /**
@@ -43,6 +45,7 @@ class BriefingSession(
     private val expander: PanelExpander,
     private val display: BriefingDisplay,
     private val store: BriefingStore,
+    private val welcome: WelcomeMemory,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -56,6 +59,10 @@ class BriefingSession(
         val expandingPanelId: String? = null,
         /** Why the last Expand failed; shown as one line on the Question Bar. */
         val notice: FailureReason? = null,
+        /** The System Panel on screen, if any. */
+        val systemPanel: SystemPanel? = null,
+        /** Text to put in the Question Bar (an example Question the user tapped). */
+        val prefill: String? = null,
     ) {
         val isBusy: Boolean get() = isAsking || expandingPanelId != null
     }
@@ -134,13 +141,39 @@ class BriefingSession(
         }
     }
 
+    /** Shows the Welcome Panel unless it has been seen before. */
+    fun showWelcomeIfFirstLaunch() {
+        if (!welcome.isSeen()) showSystem(SystemPanel.Welcome)
+    }
+
+    fun dismissWelcome() {
+        welcome.markSeen()
+        if (mutableState.value.systemPanel == SystemPanel.Welcome) {
+            mutableState.update { it.copy(systemPanel = null) }
+            display.closeSystem()
+        }
+    }
+
+    /** An example Question tapped on the Welcome Panel: shown in the Question Bar and asked. */
+    fun askExample(question: String) {
+        welcome.markSeen()
+        mutableState.update { it.copy(prefill = question) }
+        ask(question)
+    }
+
+    /** The user closed the System Panel's window with its close button. */
+    fun systemPanelClosed() {
+        if (mutableState.value.systemPanel == SystemPanel.Welcome) welcome.markSeen()
+        mutableState.update { it.copy(systemPanel = null) }
+    }
+
     private suspend fun present(briefing: Briefing) {
-        mutableState.update { it.copy(current = briefing) }
+        mutableState.update { it.copy(current = briefing, systemPanel = null) }
         display.showBriefing(briefing)
     }
 
     private fun showSystem(panel: SystemPanel) {
-        mutableState.update { it.copy(current = null) }
+        mutableState.update { it.copy(current = null, systemPanel = panel) }
         display.showSystem(panel)
     }
 

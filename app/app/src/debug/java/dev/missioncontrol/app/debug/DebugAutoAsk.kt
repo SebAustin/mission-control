@@ -9,7 +9,8 @@ import java.io.File
  *   adb shell "run-as dev.missioncontrol.app sh -c 'echo Why is Mars red? > files/debug-ask.txt'"
  *
  * then relaunch the app. The file is read once and deleted. Two commands instead of a Question:
- * `:history` opens the History Panel, `:open-latest` reopens the newest saved Briefing.
+ * `:history` opens the History Panel, `:open-latest` reopens the newest saved Briefing,
+ * `:expand-latest` also Expands its first Panel, `:example N` taps the Welcome Panel's Nth example.
  * Release builds use an empty stand-in.
  */
 object DebugAutoAsk {

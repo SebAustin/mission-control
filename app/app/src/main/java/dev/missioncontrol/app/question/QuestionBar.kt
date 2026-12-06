@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,8 +36,11 @@ fun QuestionBar(
     isAsking: Boolean,
     status: String?,
     modifier: Modifier = Modifier,
+    prefill: String? = null,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
+    // An example Question tapped on the Welcome Panel appears in the field, as if typed.
+    LaunchedEffect(prefill) { prefill?.let { draft = it.take(QuestionRules.MAX_LENGTH) } }
     val canAsk = QuestionRules.canAsk(draft) && !isAsking
     val submit = {
         if (canAsk) onAsk(QuestionRules.normalize(draft))

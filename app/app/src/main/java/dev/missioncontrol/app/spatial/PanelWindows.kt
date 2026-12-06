@@ -54,6 +54,11 @@ object PanelWindows {
     /** Panel ids whose windows the user closed (system close button), as opposed to the app replacing the scene. */
     val userClosedPanels: SharedFlow<String> = closedByUser.asSharedFlow()
 
+    private val systemClosedByUser = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+
+    /** The System Panel window was closed by the user. */
+    val userClosedSystemPanel: SharedFlow<Unit> = systemClosedByUser.asSharedFlow()
+
     fun panel(id: String?): Panel? = current.value?.panels?.firstOrNull { it.id == id }
 
     /**
@@ -113,13 +118,23 @@ object PanelWindows {
      * the window itself closed rather than being recreated. Reports a user's close unless the app closed it.
      */
     fun onPanelWindowDisposed(panelId: String, finishing: Boolean) {
-        if (!finishing || panelId == SYSTEM_PANEL_TAG) return
+        if (!finishing) return
         val expected = synchronized(lock) { expectedCloses.remove(panelId) }
-        if (!expected) closedByUser.tryEmit(panelId)
+        if (expected) return
+        if (panelId == SYSTEM_PANEL_TAG) systemClosedByUser.tryEmit(Unit) else closedByUser.tryEmit(panelId)
+    }
+
+    /** Closes the System Panel's window, if one is showing. */
+    fun closeSystem(navigator: SpatialNavigator) {
+        if (currentSystem.value == null) return
+        synchronized(lock) { expectedCloses += SYSTEM_PANEL_TAG }
+        navigator.closeWindowContainer(PANEL_ID, SYSTEM_PANEL_TAG)
+        currentSystem.value = null
     }
 
     fun closeAll(navigator: SpatialNavigator) {
-        val open = current.value?.panels.orEmpty().filterNot { it.closed }.map { it.id }
+        val open = current.value?.panels.orEmpty().filterNot { it.closed }.map { it.id } +
+            listOfNotNull(SYSTEM_PANEL_TAG.takeIf { currentSystem.value != null })
         synchronized(lock) { expectedCloses += open }
         navigator.closeWindowContainer(PANEL_ID, null)
         synchronized(lock) { pending.clear() }

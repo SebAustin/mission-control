@@ -34,5 +34,15 @@
     <string name="expand_failed">Couldn\'t expand that Panel. Try again.</string>
     <string name="expand_failed_network">Couldn\'t expand that Panel: no connection.</string>
     <string name="expand_failed_rate_limited">Couldn\'t expand that Panel: today\'s 20 Briefings are used up.</string>
+    <string name="welcome_title">Welcome to Mission Control</string>
+    <string name="welcome_pitch">Ask a Question and Claude researches it on the web, then lays the answer out around you as Panels: a summary, sources, charts and timelines.</string>
+    <string name="welcome_hint">Look at a Panel and pinch to press its buttons. Pinch and drag the bar under a Panel to move it; its × closes the Panel and anything Expanded from it.</string>
+    <string name="welcome_try">Try one of these:</string>
+    <string name="welcome_dismiss">Got it</string>
+    <string-array name="welcome_examples">
+        <item>How do the populations of the five largest cities in the world compare?</item>
+        <item>What were the key milestones of the Apollo program?</item>
+        <item>How do reusable rockets land?</item>
+    </string-array>
     <string name="panel_unavailable">This Panel is no longer available.</string>
 </resources>
