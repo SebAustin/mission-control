@@ -29,11 +29,11 @@ The kind of content a Panel shows: Summary, Sources, Chart or Timeline.
 _Avoid_: Panel kind, template
 
 **Slot**:
-A named position around the Question Bar (such as center, left, above) where the model asks for a Panel to be placed; reopening a Briefing puts Panels back in their Slots.
+A named position around the Question Bar (such as center, left, below) where the model asks for a Panel to be placed; reopening a Briefing puts Panels back in their Slots.
 _Avoid_: Position, coordinates, anchor
 
 **Expand**:
-Asking a follow-up scoped to one Panel, which adds child Panels beside that parent within the same Briefing. Closing a Panel also closes its children.
+Asking a follow-up scoped to one Panel, which adds child Panels stacked beneath that parent within the same Briefing. Closing a Panel also closes its children.
 _Avoid_: Drill down, zoom, follow-up
 
 **System Panel**:

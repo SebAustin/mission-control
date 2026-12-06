@@ -38,7 +38,7 @@ Mission Control is a spatial AI workspace for the PICO Platform. The user types 
 17. As a user, I want to close a Panel I don't need, so that my space stays uncluttered.
 18. As a user, I want closing a Panel to also close the Panels Expanded from it, so that no orphaned children are left floating.
 19. As a user, I want to Expand a Panel, so that I can dig deeper into exactly that part of the answer.
-20. As a user, I want Expanded child Panels to appear in an arc in front of their parent, so that I can see where they came from.
+20. As a user, I want Expanded child Panels to stack in a column directly beneath their parent, so that I can see where they came from.
 21. As a user, I want Expand to be unavailable on Panels that are already two levels deep, so that the Briefing stays manageable.
 22. As a user, I want to be told when a Briefing has reached its 12-Panel limit, so that I understand why Expand is disabled.
 
@@ -71,18 +71,24 @@ Mission Control is a spatial AI workspace for the PICO Platform. The user types 
 - **Proxy** (TypeScript, single function on Vercel Hobby, official Anthropic SDK). Owns the API key, rate limiting, model choice, the system prompt, and Briefing generation. Exposes two operations: *create Briefing* (Question) and *Expand* (Briefing context + parent Panel). Returns a Briefing payload or a typed error (`rate_limited`, `upstream_error`, `invalid_request`).
 - **Briefing contract**: the JSON shape shared by the proxy and the app, mirrored in a TypeScript schema and in Kotlin types. This is the most important interface in the system: the model produces data, the app renders it.
 - **Briefing validator** (Kotlin, pure). Parses a payload, validates each Panel against its Panel Type's rules, drops invalid Panels, and returns either a valid Briefing or a "nothing survived" result.
-- **Layout planner** (Kotlin, pure). Maps Slots, and Expand arcs, to window placements relative to the Question Bar; enforces the depth-2 / 12-Panel caps.
+- **Layout planner** (Kotlin, pure). Maps Slots and Expand columns to `Placement`s (anchor window + top/bottom/left/right + offset); enforces the depth-2 / 12-Panel caps.
 - **Briefing store** (Kotlin). Local persistence for History: Questions, Panels, Slots, parent/child links, close state, and the Sample flag. Sample Briefings ship as bundled assets that are seeded into History.
 - **Spatial shell** (Kotlin, Compose + PICO SpatialUI / `PicoTheme`, no Material). The Question Bar as the default window, one WindowContainer per Panel (ADR-0001), System Panels (Welcome, Error), Panel renderers per Panel Type, and sound cues.
 
 ### Briefing contract (shape, not final field names)
 - Briefing: `id`, `question`, `createdAt`, `isSample`, `panels[]`.
-- Panel: `id`, `type` ∈ {summary, sources, chart, timeline}, `title`, `slot` ∈ {center, left, right, farLeft, farRight, above}, `parentId?`, `depth` (0–2), `closed`, plus type-specific content:
+- Panel: `id`, `type` ∈ {summary, sources, chart, timeline}, `title`, `slot` ∈ {center, left, right, farLeft, farRight, below}, `parentId?`, `depth` (0–2), `closed`, plus type-specific content:
   - summary: short markdown-free text.
   - sources: list of {title, url, publisher?}, at least one.
   - chart: kind ∈ {bar, line}, axis labels, series of {label, value}, with at least 2 points.
   - timeline: list of {date, label}, at least 2 entries, in chronological order.
-- The model decides only the *Slot* for top-level Panels. Expand children are placed by the layout planner (arc in front of the parent), not by the model.
+- The model decides only the *Slot* for top-level Panels. Expand children are placed by the layout planner (a column beneath the parent), not by the model.
+- Slot → `Placement` mapping (decided after ticket 02):
+  - **center**: top of the Question Bar (eye level; where the Summary normally goes)
+  - **left** / **right**: left / right of the Question Bar
+  - **farLeft** / **farRight**: left of the left Panel / right of the right Panel; if that inner Panel isn't present, they take the inner position instead
+  - **below**: bottom of the Question Bar
+- Expand children: the first child is placed at the bottom of its parent, and each next child at the bottom of the previous child.
 - Each Briefing has 2–6 top-level Panels and at most 12 Panels in total. Children may be at most depth 2.
 
 ### Model & generation
@@ -102,7 +108,7 @@ Mission Control is a spatial AI workspace for the PICO Platform. The user types 
 ### Spatial behaviour
 - Panels are WindowContainers in the Shared Space, so passthrough stays visible. The system provides move and close; the app listens for close to update the Briefing.
 - Closing a Panel marks it and its descendants `closed` in the store.
-- Reopening restores Panels to their Slots. Restoring dragged poses is a bonus, only if a Week 1 spike shows window poses can be read.
+- Reopening restores Panels to their Slots. Restoring dragged poses is not possible with the public API (ticket 02).
 - Manifest includes `pico.spatial.use_experimental_api=1` (SpatialUI crashes on SDK 6.3.4 without it).
 - Visual direction "mission-ops": dark translucent Panels, tabular monospaced numerals, one accent color per Panel Type, quiet spawn/close sound cues.
 
@@ -123,8 +129,8 @@ Mission Control is a spatial AI workspace for the PICO Platform. The user types 
 
 ## Out of Scope
 
-- Voice input (stretch goal only if the W1 microphone spike proves `SpeechRecognizer` works in the emulator).
-- Restoring user-dragged Panel positions (stretch, only if the pose-reading spike succeeds).
+- Voice input. The W1 spike (ticket 02) found no speech recognition service in the PICO Emulator 6.3, so `SpeechRecognizer` can't work there.
+- Restoring user-dragged Panel positions. The W1 spike (ticket 02) found the public `Placement` API can't position a window at an arbitrary pose, so a dragged position can't be restored even if read.
 - Pinning Panels.
 - Panel Types beyond the four (images, 3D models, maps, video).
 - A full-space Stage / immersive mode.
@@ -138,6 +144,12 @@ Mission Control is a spatial AI workspace for the PICO Platform. The user types 
 - **Environment:** no PICO tooling is installed yet on the development Mac (no PICO CLI, Android Studio, Android SDK or Java). Node 26 is present. Run the official setup prompt from `https://picospaceprogram.com/setup/native-kotlin.md` first. The hardware (M1 Max, 64 GB) exceeds the emulator requirements.
 - **SDK facts** (checked 2026-12-05): Spatial SDK 6.3.4. Windows are opened at runtime with `spatialNavigator.openWindowContainer` and positioned relative to an anchor window. Planar windows are 320×180 to 2700×1800 dp. The emulator maps mouse to gaze/pinch, simulates passthrough, and has built-in MP4 recording for the demo.
 - **Program AI credits** arrive in December via app.picospaceprogram.com. Register there by 2027-02-01 (also required for finale eligibility). Because the proxy keeps the provider swappable, credits for another vendor can be used without touching the APK.
-- **Judging alignment:** Innovation (model-arranged rooms of Panels), Spatial Design (Welcome Panel, Slots, Expand arcs), Technical (proxy, validation, offline Samples), Polish (mission-ops identity, sound, demo video recorded only in the emulator, never AI-generated footage).
+- **Judging alignment:** Innovation (model-arranged rooms of Panels), Spatial Design (Welcome Panel, Slots, Expand columns), Technical (proxy, validation, offline Samples), Polish (mission-ops identity, sound, demo video recorded only in the emulator, never AI-generated footage).
 - **Demo video script (≤3:00):** 0:00 one live Question fills the room → 0:20 Expand, move, close → 1:20 History + Sample → 1:50 how it was built with Claude Code + PICO CLI (required for both AI categories) → 2:40 what's next.
 - **Prize cap:** at most 2 prizes per entrant, and at most 1 per track or category.
+
+## Spike results (ticket 02, 2026-12-05)
+
+- **Microphone / voice: no.** On PICO Emulator 6.3.0, `cmd package query-services -a android.speech.RecognitionService` returns no services, `settings secure voice_recognition_service` is null, and no activity handles `RECOGNIZE_SPEECH`. A "Built-In Mic" input device exists, so raw audio capture might work, but speech-to-text would need a separate cloud service. Voice stays out of scope.
+- **Reading/restoring dragged window poses: no.** New windows can only be positioned with `Placement`: one of top, bottom, left or right of an anchor container, plus a single `Dp` offset (`com.pico.spatial.ui.foundation.dsl.Placement`). No public API sets an arbitrary position or rotation, so a dragged pose can't be restored even if it could be read. Reading was not built for that reason. (Entities inside containers *can* convert positions across containers via `convertPositionTo`, but that doesn't help position the window itself.)
+- **Consequence for the design (resolved 2026-12-05):** "center" and Expand's "arc in front of the parent" weren't expressible with `Placement`. The Slots were remapped onto anchor + orientation + offset, with anchors allowed to be other Panels, and Expand children now stack beneath their parent. See "Model & generation" → Slot → `Placement` mapping.
