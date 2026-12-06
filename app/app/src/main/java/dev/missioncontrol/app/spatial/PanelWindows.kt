@@ -10,6 +10,8 @@ import dev.missioncontrol.app.layout.LayoutPlanner
 import dev.missioncontrol.app.layout.PlacementSpec
 import dev.missioncontrol.app.layout.Side
 import dev.missioncontrol.app.panel.SystemPanel
+import dev.missioncontrol.app.theme.Cue
+import dev.missioncontrol.app.theme.SoundCues
 import com.pico.spatial.ui.foundation.dsl.ContainerProxy
 import com.pico.spatial.ui.foundation.dsl.Placement
 import com.pico.spatial.ui.foundation.dsl.PlacementContext
@@ -105,6 +107,7 @@ object PanelWindows {
     private fun open(panel: Panel, spec: PlacementSpec, navigator: SpatialNavigator) {
         synchronized(lock) { pending.addLast(spec) }
         navigator.openWindowContainer(PANEL_ID, panel.id, Bundle().apply { putString(ARG_PANEL_ID, panel.id) })
+        SoundCues.play(Cue.SPAWN)
     }
 
     /** Replaces whatever is showing with one System Panel in the center Slot (on top of the Question Bar). */
@@ -115,6 +118,7 @@ object PanelWindows {
         val tag = "$SYSTEM_TAG_PREFIX${++systemSequence}"
         systemTag = tag
         navigator.openWindowContainer(PANEL_ID, tag, Bundle().apply { putString(ARG_PANEL_ID, tag) })
+        SoundCues.play(Cue.SPAWN)
     }
 
     /** Closes these Panels' windows (the app's own close, so it isn't reported as a user's). */
@@ -131,6 +135,7 @@ object PanelWindows {
         if (!finishing) return
         val expected = synchronized(lock) { expectedCloses.remove(panelId) }
         if (expected) return
+        SoundCues.play(Cue.CLOSE)
         if (isSystemTag(panelId)) systemClosedByUser.tryEmit(Unit) else closedByUser.tryEmit(panelId)
     }
 

@@ -30,6 +30,7 @@ import dev.missioncontrol.app.install.InstallId
 import dev.missioncontrol.app.network.HttpBriefingSource
 import dev.missioncontrol.app.panel.SystemPanel
 import dev.missioncontrol.app.spatial.PanelWindows
+import dev.missioncontrol.app.theme.SoundCues
 
 private const val LOG_TAG = "MissionControl"
 private const val CLOSE_SETTLE_MS = 400L
@@ -41,6 +42,7 @@ fun MissionControlBar() {
     val navigator = LocalSpatialNavigator.current
     val scope = rememberCoroutineScope()
     val session = remember {
+        SoundCues.init(context)
         val source = HttpBriefingSource(
             baseUrl = BuildConfig.PROXY_URL,
             installId = { InstallId.get(context.applicationContext) },

@@ -12,15 +12,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Text
 import dev.missioncontrol.app.briefing.PanelContent
 import dev.missioncontrol.app.briefing.TimelineEntry
+import dev.missioncontrol.app.theme.MissionTheme
 
-/** Accent for the Timeline Panel Type (spec: one accent color per Panel Type; final palette in ticket 14). */
-private val TIMELINE_ACCENT = Color(0xFFD9822B)
+private val TIMELINE_ACCENT = MissionTheme.Palette.TIMELINE
 private const val DOT_RADIUS = 7f
 private const val RAIL_WIDTH = 3f
 
@@ -44,8 +42,8 @@ private fun TimelineRow(entry: TimelineEntry, isFirst: Boolean, isLast: Boolean)
             drawCircle(TIMELINE_ACCENT, DOT_RADIUS, Offset(x, dotY))
         }
         Column(modifier = Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = entry.`when`.display(), fontSize = 16.sp)
-            Text(text = entry.label, fontSize = 19.sp, lineHeight = 25.sp)
+            Text(text = entry.`when`.display(), style = MissionTheme.Type.caption.merge(MissionTheme.Type.numeric).copy(color = TIMELINE_ACCENT))
+            Text(text = entry.label, style = MissionTheme.Type.item)
         }
     }
 }

@@ -5,10 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -21,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.Text
 import dev.missioncontrol.app.R
@@ -33,6 +29,7 @@ import dev.missioncontrol.app.expand.ExpandRules
 import dev.missioncontrol.app.history.HistoryFormat
 import dev.missioncontrol.app.question.BriefingSession
 import dev.missioncontrol.app.spatial.PanelWindows
+import dev.missioncontrol.app.theme.MissionTheme
 
 /** Content of one Panel window. [panelId] comes from the window's open() bundle. */
 @Composable
@@ -56,17 +53,10 @@ fun PanelWindow(panelId: String?) {
 
 @Composable
 private fun PanelBody(panel: Panel, isSample: Boolean) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(text = panel.title, fontSize = 28.sp, modifier = Modifier.weight(1f))
-            ExpandControl(panel)
-        }
-        if (isSample) Text(text = stringResource(R.string.sample_label), fontSize = 14.sp)
+    PanelFrame(style = MissionTheme.styleFor(panel.content), title = panel.title, trailing = { ExpandControl(panel) }) {
+        if (isSample) Text(text = stringResource(R.string.sample_label), style = MissionTheme.Type.caption)
         when (val content = panel.content) {
-            is PanelContent.Summary -> Text(text = content.text, fontSize = 20.sp, lineHeight = 30.sp)
+            is PanelContent.Summary -> Text(text = content.text, style = MissionTheme.Type.body)
             is PanelContent.Sources -> SourcesList(content.items)
             is PanelContent.Chart -> ChartView(content)
             is PanelContent.Timeline -> TimelineView(content)
@@ -84,7 +74,7 @@ private fun ExpandControl(panel: Panel) {
     if (blocker != null) {
         Text(
             text = stringResource(if (blocker == ExpandBlocker.TOO_DEEP) R.string.expand_blocked_depth else R.string.expand_blocked_full),
-            fontSize = 14.sp,
+            style = MissionTheme.Type.caption,
         )
         return
     }
@@ -109,12 +99,8 @@ private fun SystemPanelWindow() {
 private fun ErrorPanel(shown: SystemPanel.Error) {
     val session by BriefingSession.active.collectAsState()
     val isRetrying = session?.state?.collectAsState()?.value?.isAsking == true
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(text = stringResource(shown.title), fontSize = 28.sp)
-        Text(text = stringResource(shown.body), fontSize = 20.sp, lineHeight = 30.sp)
+    PanelFrame(style = MissionTheme.styleFor(shown), title = stringResource(shown.title)) {
+        Text(text = stringResource(shown.body), style = MissionTheme.Type.body)
         if (shown.canRetry) {
             Button(onClick = { session?.retry() }, enabled = session != null && !isRetrying) {
                 Text(text = stringResource(if (isRetrying) R.string.error_retrying else R.string.error_retry))
@@ -127,19 +113,21 @@ private fun ErrorPanel(shown: SystemPanel.Error) {
 @Composable
 private fun WelcomePanel() {
     val session by BriefingSession.active.collectAsState()
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+    // "Got it" sits in the title row so it stays in view above the examples.
+    PanelFrame(
+        style = MissionTheme.styleFor(SystemPanel.Welcome),
+        title = stringResource(R.string.welcome_title),
+        trailing = {
+            Button(onClick = { session?.dismissWelcome() }, enabled = session != null) {
+                Text(text = stringResource(R.string.welcome_dismiss))
+            }
+        },
     ) {
-        Text(text = stringResource(R.string.welcome_title), fontSize = 28.sp)
-        Text(text = stringResource(R.string.welcome_pitch), fontSize = 20.sp, lineHeight = 28.sp)
-        Text(text = stringResource(R.string.welcome_hint), fontSize = 16.sp, lineHeight = 22.sp)
-        Text(text = stringResource(R.string.welcome_try), fontSize = 16.sp)
+        Text(text = stringResource(R.string.welcome_pitch), style = MissionTheme.Type.body)
+        Text(text = stringResource(R.string.welcome_hint), style = MissionTheme.Type.caption)
+        Text(text = stringResource(R.string.welcome_try), style = MissionTheme.Type.caption)
         stringArrayResource(R.array.welcome_examples).forEach { example ->
             Button(onClick = { session?.askExample(example) }, enabled = session != null) { Text(text = example) }
-        }
-        Button(onClick = { session?.dismissWelcome() }, enabled = session != null) {
-            Text(text = stringResource(R.string.welcome_dismiss))
         }
     }
 }
@@ -149,24 +137,23 @@ private fun WelcomePanel() {
 private fun HistoryPanel() {
     val session by BriefingSession.active.collectAsState()
     val history = session?.state?.collectAsState()?.value?.history.orEmpty()
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(text = stringResource(R.string.history_title), fontSize = 28.sp)
+    PanelFrame(style = MissionTheme.styleFor(SystemPanel.History), title = stringResource(R.string.history_title)) {
         if (history.isEmpty()) {
-            Text(text = stringResource(R.string.history_empty), fontSize = 20.sp, lineHeight = 30.sp)
+            Text(text = stringResource(R.string.history_empty), style = MissionTheme.Type.body)
         }
         history.forEach { item ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(MissionTheme.Size.gap),
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(text = item.question, fontSize = 19.sp, lineHeight = 25.sp)
+                    Text(text = item.question, style = MissionTheme.Type.item)
                     val date = HistoryFormat.date(item.createdAt)
-                    Text(text = if (item.isSample) stringResource(R.string.history_sample, date) else date, fontSize = 14.sp)
+                    Text(
+                        text = if (item.isSample) stringResource(R.string.history_sample, date) else date,
+                        style = MissionTheme.Type.caption.merge(MissionTheme.Type.numeric),
+                    )
                 }
                 Button(onClick = { session?.openSaved(item.id) }) { Text(text = stringResource(R.string.history_open)) }
                 Button(onClick = { session?.deleteSaved(item.id) }) { Text(text = stringResource(R.string.history_delete)) }
@@ -181,8 +168,13 @@ private fun SourcesList(items: List<SourceItem>) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items.forEachIndexed { index, item ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(text = "${index + 1}. ${item.title}", fontSize = 18.sp, lineHeight = 24.sp)
-                Text(text = item.publisher ?: item.url, fontSize = 14.sp, lineHeight = 18.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(text = "%02d".format(index + 1), style = MissionTheme.Type.item.merge(MissionTheme.Type.numeric).copy(color = MissionTheme.Palette.SOURCES))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(text = item.title, style = MissionTheme.Type.item)
+                        Text(text = item.publisher ?: item.url, style = MissionTheme.Type.caption)
+                    }
+                }
             }
         }
     }

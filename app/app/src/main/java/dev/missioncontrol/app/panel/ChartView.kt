@@ -25,14 +25,14 @@ import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Text
 import dev.missioncontrol.app.briefing.ChartKind
 import dev.missioncontrol.app.briefing.PanelContent
+import dev.missioncontrol.app.theme.MissionTheme
 
-/** Accent for the Chart Panel Type (spec: one accent color per Panel Type; final palette in ticket 14). */
-private val CHART_ACCENT = Color(0xFF2E7DD7)
-private val AXIS_COLOR = Color(0xFF6B7280)
+private val CHART_ACCENT = MissionTheme.Palette.CHART
+private val AXIS_COLOR = MissionTheme.Palette.MUTED
 private val LABEL_STYLE = TextStyle(fontSize = 14.sp, color = Color(0xFF374151))
-private val VALUE_STYLE = TextStyle(fontSize = 14.sp, color = Color(0xFF111827))
 
-private const val PLOT_HEIGHT_DP = 260
+/** Values print in tabular monospaced digits so they read like instrument figures. */
+private val VALUE_STYLE = MissionTheme.Type.numeric.merge(TextStyle(fontSize = 14.sp, color = Color(0xFF111827)))
 private const val LABEL_BAND = 28f
 private const val BAR_FILL = 0.6f
 private const val POINT_RADIUS = 6f
@@ -46,11 +46,11 @@ fun ChartView(chart: PanelContent.Chart) {
         chart.points.joinToString { "${it.label} ${ChartScale.format(it.value)}" }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = chart.yLabel, fontSize = 16.sp)
+        Text(text = chart.yLabel, style = MissionTheme.Type.caption)
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(PLOT_HEIGHT_DP.dp)
+                .height(MissionTheme.Size.chartPlotHeight)
                 .semantics { contentDescription = description },
         ) {
             // Reserve a band at the top for value labels and one at the bottom for x labels.
@@ -86,7 +86,7 @@ fun ChartView(chart: PanelContent.Chart) {
                 drawCentered(measurer, p.label, LABEL_STYLE, centerX, size.height - LABEL_BAND + 4f, step)
             }
         }
-        Text(text = chart.xLabel, fontSize = 14.sp, modifier = Modifier.fillMaxWidth())
+        Text(text = chart.xLabel, style = MissionTheme.Type.caption, modifier = Modifier.fillMaxWidth())
     }
 }
 

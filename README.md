@@ -34,6 +34,12 @@ pico-cli app launch dev.missioncontrol.app
 
 `app/local.properties` (git-ignored) must point `sdk.dir` at your Android SDK; the PICO project template generates it.
 
+## Look and sound
+
+Each Panel Type has its own accent colour (Summary teal, Sources violet, Chart blue, Timeline amber; alerts red), shown as an edge down the Panel and in its monospaced tag. Chart values and Timeline dates use tabular monospaced digits. The tokens live in `app/app/src/main/java/dev/missioncontrol/app/theme/MissionTheme.kt`. Screenshots: [`docs/screenshots/`](docs/screenshots).
+
+The two sound cues (`app/app/src/main/res/raw/cue_spawn.wav`, `cue_close.wav`) are self-made: generated from sine tones by [`tools/sound/make_cues.py`](tools/sound/make_cues.py) and released under CC0 (public domain). No third-party audio is used.
+
 ## How it is built
 
 Developed with Claude Code and the PICO CLI. AI tools and models used will be listed here in full before submission.

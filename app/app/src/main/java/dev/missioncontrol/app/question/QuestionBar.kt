@@ -23,6 +23,7 @@ import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.TextField
 import dev.missioncontrol.app.R
+import dev.missioncontrol.app.theme.MissionTheme
 
 /**
  * The Question Bar: where the user types a Question. It is the anchor every Slot is placed from.
@@ -50,7 +51,7 @@ fun QuestionBar(
         modifier = modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(text = stringResource(R.string.question_bar_title))
+        Text(text = stringResource(R.string.question_bar_title).uppercase(), style = MissionTheme.Type.tag.copy(color = MissionTheme.Palette.SUMMARY))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -72,6 +73,6 @@ fun QuestionBar(
                 Text(text = stringResource(R.string.question_bar_history))
             }
         }
-        status?.let { Text(text = it) }
+        status?.let { Text(text = it, style = MissionTheme.Type.caption) }
     }
 }
