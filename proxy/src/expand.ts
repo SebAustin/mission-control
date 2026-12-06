@@ -3,7 +3,16 @@ import { z } from "zod";
 import { MAX_EXPAND_CHILDREN, type ExpandRequest } from "./contract.js";
 import { UpstreamError } from "./errors.js";
 import type { PanelDraft } from "./handler.js";
-import { CONTENT_RULES, fallback, numberedSources, research, type BriefingClient, type GeneratorConfig } from "./model.js";
+import {
+  CONTENT_RULES,
+  SOURCING_RULES,
+  fallback,
+  hasSourcingDisclaimer,
+  numberedSources,
+  research,
+  type BriefingClient,
+  type GeneratorConfig,
+} from "./model.js";
 import { CHART_FIELDS, TIMELINE_FIELDS, VISUAL_RULES, toChartContent, toTimelineContent } from "./visuals.js";
 
 /** Web searches allowed while digging into one Panel (fewer than a Briefing: the scope is narrower). */
@@ -36,7 +45,7 @@ const SHAPE_PROMPT = [
   `A Chart or Timeline counts as one of the ${MAX_CONTENT_CHILDREN} children and is shown first.`,
   "Also give a short title for the Sources Panel, which will list the numbered sources.",
   "Titles: at most 8 words. Text: 2-4 plain sentences, no markdown, no lists, no citation markers.",
-  "Use only facts from the research notes.",
+  SOURCING_RULES,
   CONTENT_RULES,
 ].join(" ");
 
@@ -95,7 +104,7 @@ export function createExpander(client: BriefingClient, config: GeneratorConfig) 
       ...(chart && layout.chart ? [{ title: layout.chart.title.trim(), content: { type: "chart" as const, ...chart } }] : []),
       ...(timeline && layout.timeline ? [{ title: layout.timeline.title.trim(), content: { type: "timeline" as const, ...timeline } }] : []),
       ...layout.summaries
-        .filter((s) => s.title.trim() && s.text.trim())
+        .filter((s) => s.title.trim() && s.text.trim() && !hasSourcingDisclaimer(s.text))
         .map((s) => ({ title: s.title.trim(), content: { type: "summary" as const, text: s.text.trim() } })),
     ].slice(0, MAX_CONTENT_CHILDREN);
     if (content.length === 0) throw new UpstreamError("unparseable", "Expand produced no usable child Panel.");

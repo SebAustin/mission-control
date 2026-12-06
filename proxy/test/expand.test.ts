@@ -4,6 +4,7 @@ import { handleExpandRequest, type ExpandDeps } from "../src/expandHandler.js";
 import { PanelSchema } from "../src/contract.js";
 import type { BriefingClient } from "../src/model.js";
 import { UpstreamError } from "../src/errors.js";
+import { SOURCING_RULES } from "../src/model.js";
 
 const INSTALL_ID = "3f6c1a52-9a0e-4c1e-8f3c-2b8f9c1d7e41";
 type Params = Record<string, any>;
@@ -76,6 +77,17 @@ describe("Expander", () => {
     const draft = await createExpander(client, config)({ question: "Q?", parent: PARENT, context: [] });
 
     expect(draft.children.map((c) => c.content.type)).toEqual(["chart", "summary", "sources"]);
+  });
+
+  it("drops an Expand Summary that admits it isn't sourced", async () => {
+    const summaries = [
+      { title: "Good", text: "The booster flips and burns back." },
+      { title: "Bad", text: "Some of this was not checked against the listed sources." },
+    ];
+    const { client, parseCalls } = scripted([researched], layout({ summaries }));
+    const draft = await createExpander(client, config)({ question: "Q?", parent: PARENT, context: [] });
+    expect(draft.children.map((c) => c.title)).toEqual(["Good", "Sources on the boostback"]);
+    expect(String(parseCalls[0]!.system)).toContain(SOURCING_RULES);
   });
 
   it("fails as unparseable when no content child is usable", async () => {

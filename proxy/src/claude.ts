@@ -5,7 +5,9 @@ import { UpstreamError } from "./errors.js";
 import type { BriefingDraft, PanelDraft } from "./handler.js";
 import {
   CONTENT_RULES,
+  SOURCING_RULES,
   fallback,
+  hasSourcingDisclaimer,
   numberedSources,
   research,
   type BriefingClient,
@@ -38,7 +40,7 @@ const SHAPE_PROMPT = [
   "Each Chart or Timeline replaces one Summary Panel. Put Charts and Timelines in inner Slots (left, right or below)",
   "so they are in view; the far Slots suit the Sources and secondary aspects.",
   "Use each Slot at most once. Titles: at most 8 words. Text: 2-4 plain sentences, no markdown, no lists, no citation markers.",
-  "Use only facts from the research notes.",
+  SOURCING_RULES,
   CONTENT_RULES,
 ].join(" ");
 
@@ -131,11 +133,15 @@ export function createBriefingGenerator(client: BriefingClient, config: Generato
       maxSearches: MAX_SEARCHES,
     });
     const layout = await shape(client, config, question, found);
+    const sourced = layout.summaries.filter((s) => !hasSourcingDisclaimer(s.text));
+    if (sourced.length === 0) {
+      throw new UpstreamError("unparseable", "Every Summary admitted to being unsourced.");
+    }
 
     const chart = layout.chart ? toChartContent(layout.chart) : null;
     const timeline = layout.timeline ? toTimelineContent(layout.timeline) : null;
     const summaryLimit = MAX_SUMMARIES - (chart ? 1 : 0) - (timeline ? 1 : 0);
-    const summaries: PanelDraft[] = layout.summaries.slice(0, summaryLimit).map((s) => ({
+    const summaries: PanelDraft[] = sourced.slice(0, summaryLimit).map((s) => ({
       slot: s.slot,
       title: s.title.trim(),
       content: { type: "summary", text: s.text.trim() },

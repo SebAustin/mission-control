@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createBriefingGenerator, MAX_SEARCHES, type BriefingClient } from "../src/claude.js";
 import { UpstreamError } from "../src/errors.js";
+import { SOURCING_RULES } from "../src/model.js";
 
 type Params = Record<string, any>;
 type CreateReply = { stop_reason: string; content: unknown[] };
@@ -321,6 +322,29 @@ describe("Briefing generator: step 2, shape into Panels", () => {
       await createBriefingGenerator(client, config)("Q?");
       expect(String(parseCalls[0]!.system)).toMatch(/Timeline/);
       expect(String(parseCalls[0]!.system)).toMatch(/YYYY-MM-DD/);
+    });
+  });
+  describe("sourcing", () => {
+    it("drops a Summary that admits it isn't sourced, and keeps the rest", async () => {
+      const summaries = [
+        { slot: "center", title: "Main", text: "Boosters relight their engines." },
+        { slot: "left", title: "Background", text: "Other rockets land too. These details were not checked against a source." },
+      ];
+      const { client } = scripted([researched], withLayout({ summaries }));
+      const draft = await createBriefingGenerator(client, config)("Q?");
+      expect(draft.panels.map((p) => p.title)).toEqual(["Main", "Where this comes from"]);
+    });
+
+    it("fails as unparseable when every Summary admits it isn't sourced", async () => {
+      const summaries = [{ slot: "center", title: "Main", text: "This is unverified." }];
+      const { client } = scripted([researched], withLayout({ summaries }));
+      await expect(createBriefingGenerator(client, config)("Q?")).rejects.toMatchObject({ reason: "unparseable" });
+    });
+
+    it("puts the sourcing rules in the layout prompt", async () => {
+      const { client, parseCalls } = scripted([researched], shaped);
+      await createBriefingGenerator(client, config)("Q?");
+      expect(String(parseCalls[0]!.system)).toContain(SOURCING_RULES);
     });
   });
 });

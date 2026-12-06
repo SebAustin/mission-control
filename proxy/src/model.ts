@@ -34,6 +34,25 @@ export const CONTENT_RULES = [
   "If the Question is unsafe or inappropriate for a public audience, decline briefly and politely instead of answering.",
 ].join(" ");
 
+/** Layout-step rules: Panels say only what the cited research supports, and never talk about their sourcing. */
+export const SOURCING_RULES = [
+  "Every sentence must be supported by the research notes; the Sources Panel lists exactly what they cite.",
+  "Do not add facts from general knowledge. If the notes don't cover an aspect, leave that Panel out instead of filling it in.",
+  "Never write remarks about sourcing or verification in Panel text (such as what was or wasn't checked or confirmed).",
+].join(" ");
+
+const DISCLAIMERS = [
+  /\bnot (?:been )?(?:checked|verified|confirmed)\b/i,
+  /\bunverified\b/i,
+  /\bcould ?n(?:o|')t (?:be )?(?:checked|verified|confirmed)\b/i,
+  /\b(?:sources|notes|research) (?:do not|don't|did not|didn't) (?:confirm|cover|mention|support)\b/i,
+  /\bgeneral (?:background|knowledge)\b/i,
+  /\bnot (?:in|from|covered by) the (?:listed |research )?(?:sources|notes)\b/i,
+];
+
+/** Whether Panel text admits to being unsourced; such Panels are dropped rather than shown. */
+export const hasSourcingDisclaimer = (text: string): boolean => DISCLAIMERS.some((pattern) => pattern.test(text));
+
 export interface Research {
   notes: string;
   sources: SourceItem[];
