@@ -154,8 +154,12 @@ class BriefingSession(
         }
     }
 
-    /** An example Question tapped on the Welcome Panel: shown in the Question Bar and asked. */
+    /**
+     * An example Question tapped on the Welcome Panel: shown in the Question Bar and asked. Ignored while a Question
+     * or Expand is in flight, so the bar never shows a Question that isn't the one being answered.
+     */
     fun askExample(question: String) {
+        if (mutableState.value.isBusy) return
         welcome.markSeen()
         mutableState.update { it.copy(prefill = question) }
         ask(question)

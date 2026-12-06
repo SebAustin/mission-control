@@ -143,6 +143,23 @@ class BriefingSessionTest {
     }
 
     @Test
+    fun `an example tapped while a Question is in flight neither asks nor changes the Question Bar`() = runTest {
+        val gate = CompletableDeferred<BriefingOutcome>()
+        val asked = mutableListOf<String>()
+        val source = BriefingSource { q -> asked += q; gate.await() }
+        val session = session(source, FakeDisplay())
+
+        session.askExample("How do the populations of the five largest cities compare?")
+        advanceUntilIdle()
+        session.askExample("How do reusable rockets land?")
+        gate.complete(BriefingOutcome.Ready(briefing))
+        advanceUntilIdle()
+
+        assertEquals(listOf("How do the populations of the five largest cities compare?"), asked)
+        assertEquals("How do the populations of the five largest cities compare?", session.state.value.prefill)
+    }
+
+    @Test
     fun `every ready Briefing is saved to History, failures are not`() = runTest {
         val store = MemoryStore()
         val source = ScriptedSource(BriefingOutcome.Ready(briefing), BriefingOutcome.Failed(FailureReason.UPSTREAM))
