@@ -1,0 +1,45 @@
+package dev.missioncontrol.app.panel
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pico.spatial.ui.design.Text
+import dev.missioncontrol.app.R
+import dev.missioncontrol.app.briefing.Panel
+import dev.missioncontrol.app.briefing.PanelContent
+import dev.missioncontrol.app.spatial.PanelWindows
+
+/** Content of one Panel window. [panelId] comes from the window's open() bundle. */
+@Composable
+fun PanelWindow(panelId: String?) {
+    val briefing by PanelWindows.briefing.collectAsState()
+    val panel = briefing?.panels?.firstOrNull { it.id == panelId }
+    if (panel == null) {
+        Text(text = stringResource(R.string.panel_unavailable), modifier = Modifier.padding(32.dp))
+        return
+    }
+    PanelBody(panel)
+}
+
+@Composable
+private fun PanelBody(panel: Panel) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(text = panel.title, fontSize = 28.sp)
+        when (val content = panel.content) {
+            is PanelContent.Summary -> Text(text = content.text, fontSize = 20.sp, lineHeight = 30.sp)
+        }
+    }
+}

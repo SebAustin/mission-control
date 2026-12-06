@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -17,6 +18,15 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }
+
+        // Base URL of the Mission Control proxy (not a secret). Defaults to gradle.properties; override
+        // with -PmissionControl.proxyUrl=... on the command line. The app shows an error if it is blank.
+        val proxyUrl = (project.findProperty("missionControl.proxyUrl") as String?)
+            ?: rootProject.file("local.properties").takeIf { it.exists() }
+                ?.readLines()?.firstOrNull { it.startsWith("missionControl.proxyUrl=") }
+                ?.substringAfter("=")?.trim()
+            ?: ""
+        buildConfigField("String", "PROXY_URL", "\"$proxyUrl\"")
     }
 
     buildTypes {
@@ -37,6 +47,11 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+    sourceSets {
+        // Shared Briefing contract fixtures, also used by the proxy's tests.
+        getByName("test").resources.srcDir(rootProject.file("../contract/fixtures"))
     }
 }
 
@@ -52,7 +67,10 @@ dependencies {
     implementation(libs.androidx.ui.tooling)
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.appcompat)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     debugImplementation(libs.androidx.ui.tooling.preview)

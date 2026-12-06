@@ -25,12 +25,18 @@ import dev.missioncontrol.app.R
 
 /**
  * The Question Bar: where the user types a Question. It is the anchor every Slot is placed from.
- * [onAsk] receives the normalized Question; it is only called when [QuestionRules.canAsk] passes.
+ * [onAsk] receives the normalized Question; it is only called when [QuestionRules.canAsk] passes and
+ * no Briefing is being prepared. [status] is a one-line message shown under the field, if any.
  */
 @Composable
-fun QuestionBar(onAsk: (String) -> Unit, modifier: Modifier = Modifier) {
+fun QuestionBar(
+    onAsk: (String) -> Unit,
+    isAsking: Boolean,
+    status: String?,
+    modifier: Modifier = Modifier,
+) {
     var draft by rememberSaveable { mutableStateOf("") }
-    val canAsk = QuestionRules.canAsk(draft)
+    val canAsk = QuestionRules.canAsk(draft) && !isAsking
     val submit = {
         if (canAsk) onAsk(QuestionRules.normalize(draft))
     }
@@ -55,8 +61,9 @@ fun QuestionBar(onAsk: (String) -> Unit, modifier: Modifier = Modifier) {
                 keyboardActions = KeyboardActions(onSend = { submit() }),
             )
             Button(onClick = submit, enabled = canAsk) {
-                Text(text = stringResource(R.string.question_bar_ask))
+                Text(text = stringResource(if (isAsking) R.string.question_bar_asking else R.string.question_bar_ask))
             }
         }
+        status?.let { Text(text = it) }
     }
 }
