@@ -9,5 +9,7 @@
     <string name="status_network">Couldn\'t reach Mission Control. Check your connection and try again.</string>
     <string name="status_not_configured">This build has no proxy URL configured.</string>
     <string name="status_upstream">The Briefing couldn\'t be prepared. Please try again.</string>
+    <string name="error_rate_limited_title">Daily limit reached</string>
+    <string name="error_rate_limited_body">You\'ve used all 20 of today\'s Briefings on this device. New Briefings open again tomorrow (UTC). Until then, you can reopen past Briefings from History or explore a Sample Briefing.</string>
     <string name="panel_unavailable">This Panel is no longer available.</string>
 </resources>

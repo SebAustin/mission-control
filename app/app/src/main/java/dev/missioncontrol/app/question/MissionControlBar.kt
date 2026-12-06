@@ -16,6 +16,7 @@ import dev.missioncontrol.app.briefing.BriefingOutcome
 import dev.missioncontrol.app.briefing.FailureReason
 import dev.missioncontrol.app.install.InstallId
 import dev.missioncontrol.app.network.HttpBriefingSource
+import dev.missioncontrol.app.panel.SystemPanels
 import dev.missioncontrol.app.spatial.PanelWindows
 import kotlinx.coroutines.launch
 
@@ -43,7 +44,11 @@ fun MissionControlBar() {
                         PanelWindows.show(outcome.briefing, navigator)
                         statusRes = null
                     }
-                    is BriefingOutcome.Failed -> statusRes = messageFor(outcome.reason)
+                    is BriefingOutcome.Failed -> {
+                        val systemPanel = SystemPanels.forFailure(outcome.reason)
+                        if (systemPanel != null) PanelWindows.showSystem(systemPanel, navigator)
+                        statusRes = messageFor(outcome.reason)
+                    }
                 }
                 isAsking = false
             }

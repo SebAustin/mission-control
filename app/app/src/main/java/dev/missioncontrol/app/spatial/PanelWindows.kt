@@ -3,10 +3,12 @@ package dev.missioncontrol.app.spatial
 import android.os.Bundle
 import dev.missioncontrol.app.briefing.Briefing
 import dev.missioncontrol.app.briefing.Panel
+import dev.missioncontrol.app.briefing.Slot
 import dev.missioncontrol.app.layout.Anchor
 import dev.missioncontrol.app.layout.LayoutPlanner
 import dev.missioncontrol.app.layout.PlacementSpec
 import dev.missioncontrol.app.layout.Side
+import dev.missioncontrol.app.panel.SystemPanel
 import com.pico.spatial.ui.foundation.dsl.ContainerProxy
 import com.pico.spatial.ui.foundation.dsl.Placement
 import com.pico.spatial.ui.foundation.dsl.PlacementContext
@@ -27,8 +29,14 @@ object PanelWindows {
     const val PANEL_ID = "Panel"
     const val ARG_PANEL_ID = "panelId"
 
+    /** Window tag (and bundle panelId) used for the single System Panel slot. */
+    const val SYSTEM_PANEL_TAG = "system"
+
     private val current = MutableStateFlow<Briefing?>(null)
     val briefing: StateFlow<Briefing?> = current.asStateFlow()
+
+    private val currentSystem = MutableStateFlow<SystemPanel?>(null)
+    val systemPanel: StateFlow<SystemPanel?> = currentSystem.asStateFlow()
 
     private val pending = ArrayDeque<PlacementSpec>()
     private val lock = Any()
@@ -39,7 +47,7 @@ object PanelWindows {
     fun show(briefing: Briefing, navigator: SpatialNavigator) {
         closeAll(navigator)
         current.value = briefing
-        val occupied = mutableSetOf<dev.missioncontrol.app.briefing.Slot>()
+        val occupied = mutableSetOf<Slot>()
         briefing.panels.filterNot { it.closed }.forEach { panel ->
             synchronized(lock) { pending.addLast(LayoutPlanner.place(panel.slot, occupied.toSet())) }
             occupied += panel.slot
@@ -47,10 +55,19 @@ object PanelWindows {
         }
     }
 
+    /** Replaces whatever is showing with one System Panel in the center Slot (on top of the Question Bar). */
+    fun showSystem(panel: SystemPanel, navigator: SpatialNavigator) {
+        closeAll(navigator)
+        currentSystem.value = panel
+        synchronized(lock) { pending.addLast(LayoutPlanner.place(Slot.CENTER, emptySet())) }
+        navigator.openWindowContainer(PANEL_ID, SYSTEM_PANEL_TAG, Bundle().apply { putString(ARG_PANEL_ID, SYSTEM_PANEL_TAG) })
+    }
+
     fun closeAll(navigator: SpatialNavigator) {
         navigator.closeWindowContainer(PANEL_ID, null)
         synchronized(lock) { pending.clear() }
         current.value = null
+        currentSystem.value = null
     }
 
     /** The `placement` lambda for the Panel container. */

@@ -22,6 +22,10 @@ import dev.missioncontrol.app.spatial.PanelWindows
 /** Content of one Panel window. [panelId] comes from the window's open() bundle. */
 @Composable
 fun PanelWindow(panelId: String?) {
+    if (panelId == PanelWindows.SYSTEM_PANEL_TAG) {
+        SystemPanelWindow()
+        return
+    }
     val briefing by PanelWindows.briefing.collectAsState()
     val panel = briefing?.panels?.firstOrNull { it.id == panelId }
     if (panel == null) {
@@ -41,5 +45,21 @@ private fun PanelBody(panel: Panel) {
         when (val content = panel.content) {
             is PanelContent.Summary -> Text(text = content.text, fontSize = 20.sp, lineHeight = 30.sp)
         }
+    }
+}
+
+@Composable
+private fun SystemPanelWindow() {
+    val panel by PanelWindows.systemPanel.collectAsState()
+    val shown = panel ?: run {
+        Text(text = stringResource(R.string.panel_unavailable), modifier = Modifier.padding(32.dp))
+        return
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(text = stringResource(shown.title), fontSize = 28.sp)
+        Text(text = stringResource(shown.body), fontSize = 20.sp, lineHeight = 30.sp)
     }
 }
