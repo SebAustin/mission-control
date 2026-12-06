@@ -13,3 +13,6 @@ Plan.rtfd/
 # Node (proxy)
 node_modules/
 .vercel/
+
+# Release signing (app/keystore.properties holds the key passwords)
+keystore.properties
