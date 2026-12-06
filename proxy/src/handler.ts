@@ -6,6 +6,7 @@ import {
   type ErrorCode,
   type Slot,
   type SourceItem,
+  type TimelineContent,
 } from "./contract.js";
 import { UpstreamError } from "./errors.js";
 import type { RateLimiter } from "./rateLimit.js";
@@ -21,7 +22,8 @@ export interface PanelDraft {
   content:
     | { type: "summary"; text: string }
     | { type: "sources"; items: SourceItem[] }
-    | ({ type: "chart" } & ChartContent);
+    | ({ type: "chart" } & ChartContent)
+    | ({ type: "timeline" } & TimelineContent);
 }
 
 export interface BriefingDraft {

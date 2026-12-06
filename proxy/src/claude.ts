@@ -8,9 +8,15 @@ import {
   MAX_POINT_LABEL,
   MAX_SOURCES,
   MAX_TOP_LEVEL_PANELS,
+  MAX_TIMELINE_ENTRIES,
+  MAX_TIMELINE_LABEL,
   MIN_CHART_POINTS,
+  MIN_TIMELINE_ENTRIES,
   SlotSchema,
+  compareTimelineDates,
+  parseTimelineDate,
   type ChartContent,
+  type TimelineContent,
   type SourceItem,
 } from "./contract.js";
 import { UpstreamError } from "./errors.js";
@@ -84,8 +90,12 @@ const SHAPE_PROMPT = [
   `add one Chart Panel: a bar chart to compare categories or a line chart for a trend over time, ${MIN_CHART_POINTS}-${MAX_CHART_POINTS} points,`,
   "short point labels, axis labels that name the unit (for example \"Population (millions)\").",
   "Use only numbers stated in the research notes; never estimate or invent values. Otherwise set chart to null.",
-  `With a Chart, write at most ${MAX_TOP_LEVEL_PANELS - 2} Summary Panels, and put the Chart in an inner Slot (left, right or below)`,
-  "so it is in view; the far Slots suit the Sources and secondary aspects.",
+  `If the notes describe at least ${MIN_TIMELINE_ENTRIES} dated events in a sequence (a history, a mission, a series of releases),`,
+  `add one Timeline Panel of ${MIN_TIMELINE_ENTRIES}-${MAX_TIMELINE_ENTRIES} events in chronological order, each with a short label and a date`,
+  "written as YYYY, YYYY-MM or YYYY-MM-DD (a leading minus sign for years BCE, for example -0500).",
+  "Use only events and dates stated in the research notes. Otherwise set timeline to null.",
+  "Each Chart or Timeline replaces one Summary Panel. Put Charts and Timelines in inner Slots (left, right or below)",
+  "so they are in view; the far Slots suit the Sources and secondary aspects.",
   "Use each Slot at most once. Titles: at most 8 words. Text: 2-4 plain sentences, no markdown, no lists, no citation markers.",
   "Use only facts from the research notes.",
   CONTENT_RULES,
@@ -116,30 +126,61 @@ const ShapeSchema = z.object({
     })
     .nullable()
     .describe("A Chart Panel, or null when the notes have no comparable numbers."),
+  timeline: z
+    .object({
+      slot: SlotSchema.describe("Where the Timeline Panel goes."),
+      title: z.string().describe("What the timeline covers, at most 8 words."),
+      entries: z
+        .array(
+          z.object({
+            date: z.string().describe("YYYY, YYYY-MM or YYYY-MM-DD; leading minus for BCE."),
+            label: z.string().describe("What happened, at most 15 words."),
+          }),
+        )
+        .describe("In chronological order."),
+    })
+    .nullable()
+    .describe("A Timeline Panel, or null when the notes have no dated sequence of events."),
 });
 
 /** Slots in the default field of view beside the Question Bar (center is kept for the main answer). */
 const INNER_SLOTS = ["left", "right", "below"] as const;
 
+const isInner = (slot: string): boolean => (INNER_SLOTS as readonly string[]).includes(slot);
+const isVisual = (p: PanelDraft): boolean => p.content.type === "chart" || p.content.type === "timeline";
+
 /**
- * A Chart is the most visual Panel, so it must open in view. If the model put it elsewhere, move it to a free
- * inner Slot, or swap it with the first secondary Summary in one. Returns new Panel objects; inputs are unchanged.
+ * Charts and Timelines are the most visual Panels, so they must open in view. Each one the model put elsewhere
+ * moves to a free inner Slot, or swaps with the first secondary Summary in one. Returns new Panel objects.
  */
-const keepChartInView = (panels: PanelDraft[]): PanelDraft[] => {
-  const chartAt = panels.findIndex((p) => p.content.type === "chart");
-  const chart = panels[chartAt];
-  if (!chart || (INNER_SLOTS as readonly string[]).includes(chart.slot)) return panels;
+const keepVisualsInView = (panels: PanelDraft[]): PanelDraft[] =>
+  panels.reduce((acc, panel, index) => {
+    if (!isVisual(panel) || isInner(acc[index]!.slot)) return acc;
+    const current = acc[index]!;
+    const used = new Set(acc.map((p) => p.slot));
+    const free = INNER_SLOTS.find((s) => !used.has(s));
+    if (free) return acc.map((p, i) => (i === index ? { ...p, slot: free } : p));
 
-  const used = new Set(panels.map((p) => p.slot));
-  const free = INNER_SLOTS.find((s) => !used.has(s));
-  if (free) return panels.map((p, i) => (i === chartAt ? { ...p, slot: free } : p));
+    const swapAt = acc.findIndex((p, i) => i > 0 && p.content.type === "summary" && isInner(p.slot));
+    if (swapAt < 0) return acc;
+    const target = acc[swapAt]!.slot;
+    return acc.map((p, i) => (i === index ? { ...p, slot: target } : i === swapAt ? { ...p, slot: current.slot } : p));
+  }, panels);
 
-  const swapAt = panels.findIndex(
-    (p, i) => i > 0 && p.content.type === "summary" && (INNER_SLOTS as readonly string[]).includes(p.slot),
-  );
-  if (swapAt < 0) return panels;
-  const swapped = panels[swapAt]!.slot;
-  return panels.map((p, i) => (i === chartAt ? { ...p, slot: swapped } : i === swapAt ? { ...p, slot: chart.slot } : p));
+type ProposedTimeline = NonNullable<z.infer<typeof ShapeSchema>["timeline"]>;
+
+/**
+ * Turns the model's proposed timeline into contract-valid content, or null when fewer than 2 entries are usable:
+ * entries with malformed dates or blank labels are dropped, the rest sorted chronologically (stable) and capped.
+ */
+const toTimelineContent = (timeline: ProposedTimeline): TimelineContent | null => {
+  const entries = timeline.entries
+    .map((e) => ({ date: e.date.trim(), label: e.label.trim().slice(0, MAX_TIMELINE_LABEL) }))
+    .filter((e) => parseTimelineDate(e.date) !== null && e.label.length > 0)
+    .sort((a, b) => compareTimelineDates(a.date, b.date))
+    .slice(0, MAX_TIMELINE_ENTRIES);
+  if (entries.length < MIN_TIMELINE_ENTRIES || !timeline.title.trim()) return null;
+  return { entries };
 };
 
 interface Research {
@@ -254,7 +295,8 @@ export function createBriefingGenerator(client: BriefingClient, config: Generato
     const layout = await shape(client, config, question, found);
 
     const chart = layout.chart ? toChartContent(layout.chart) : null;
-    const summaryLimit = chart ? MAX_SUMMARIES - 1 : MAX_SUMMARIES;
+    const timeline = layout.timeline ? toTimelineContent(layout.timeline) : null;
+    const summaryLimit = MAX_SUMMARIES - (chart ? 1 : 0) - (timeline ? 1 : 0);
     const summaries: PanelDraft[] = layout.summaries.slice(0, summaryLimit).map((s) => ({
       slot: s.slot,
       title: s.title.trim(),
@@ -267,6 +309,8 @@ export function createBriefingGenerator(client: BriefingClient, config: Generato
     };
     const charts: PanelDraft[] =
       chart && layout.chart ? [{ slot: layout.chart.slot, title: layout.chart.title.trim(), content: { type: "chart", ...chart } }] : [];
-    return { panels: keepChartInView([...summaries, ...charts, sources]) };
+    const timelines: PanelDraft[] =
+      timeline && layout.timeline ? [{ slot: layout.timeline.slot, title: layout.timeline.title.trim(), content: { type: "timeline", ...timeline } }] : [];
+    return { panels: keepVisualsInView([...summaries, ...charts, ...timelines, sources]) };
   };
 }

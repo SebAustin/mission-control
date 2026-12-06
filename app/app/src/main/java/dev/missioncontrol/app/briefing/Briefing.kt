@@ -23,7 +23,11 @@ sealed interface PanelContent {
     data class Summary(val text: String) : PanelContent
     data class Sources(val items: List<SourceItem>) : PanelContent
     data class Chart(val kind: ChartKind, val xLabel: String, val yLabel: String, val points: List<ChartPoint>) : PanelContent
+    data class Timeline(val entries: List<TimelineEntry>) : PanelContent
 }
+
+/** One event on a Timeline. [date] is the contract text; [when] is it parsed, for ordering and display. */
+data class TimelineEntry(val date: String, val `when`: TimelineDate, val label: String)
 
 enum class ChartKind(val wireName: String) {
     BAR("bar"),

@@ -53,6 +53,7 @@ const shaped: ParseReply = {
     ],
     sources: { slot: "right", title: "Where this comes from" },
     chart: null,
+    timeline: null,
   },
 };
 
@@ -261,6 +262,65 @@ describe("Briefing generator: step 2, shape into Panels", () => {
       const draft = await createBriefingGenerator(client, config)("Q?");
       // Summaries use center + left, Sources right: below is free.
       expect(draft.panels.find((p) => p.content.type === "chart")?.slot).toBe("below");
+    });
+  });
+  describe("Timeline Panel", () => {
+    const TIMELINE = {
+      slot: "right",
+      title: "Road to the Moon",
+      entries: [
+        { date: "1969-07-20", label: "Apollo 11 lands" },
+        { date: "1961-05-25", label: "Kennedy's speech" },
+        { date: "July 1972", label: "Malformed date" },
+        { date: "1968-12", label: "Apollo 8 orbits the Moon" },
+      ],
+    };
+
+    it("adds a Timeline with its entries sorted and malformed dates dropped", async () => {
+      const { client } = scripted([researched], withLayout({ timeline: TIMELINE, sources: { slot: "farRight", title: "S" } }));
+      const draft = await createBriefingGenerator(client, config)("Q?");
+      const timeline = draft.panels.find((p) => p.content.type === "timeline");
+
+      expect(timeline).toEqual({
+        slot: "right",
+        title: "Road to the Moon",
+        content: {
+          type: "timeline",
+          entries: [
+            { date: "1961-05-25", label: "Kennedy's speech" },
+            { date: "1968-12", label: "Apollo 8 orbits the Moon" },
+            { date: "1969-07-20", label: "Apollo 11 lands" },
+          ],
+        },
+      });
+    });
+
+    it("leaves the Timeline out when fewer than 2 entries are usable", async () => {
+      const thin = { ...TIMELINE, entries: [{ date: "1969", label: "One" }, { date: "someday", label: "Two" }] };
+      const { client } = scripted([researched], withLayout({ timeline: thin }));
+      const draft = await createBriefingGenerator(client, config)("Q?");
+      expect(draft.panels.some((p) => p.content.type === "timeline")).toBe(false);
+    });
+
+    it("with a Chart and a Timeline keeps at most 3 Summaries, and puts both visuals in inner Slots", async () => {
+      const summaries = Array.from({ length: 5 }, (_, i) => ({ slot: ["center", "left", "right", "below", "farLeft"][i], title: `T${i}`, text: "x" }));
+      const { client } = scripted(
+        [researched],
+        withLayout({ summaries, chart: { ...CHART, slot: "farLeft" }, timeline: { ...TIMELINE, slot: "farRight" }, sources: { slot: "below", title: "S" } }),
+      );
+      const draft = await createBriefingGenerator(client, config)("Q?");
+
+      expect(draft.panels.map((p) => p.content.type)).toEqual(["summary", "summary", "summary", "chart", "timeline", "sources"]);
+      const slotOf = (type: string) => draft.panels.find((p) => p.content.type === type)?.slot;
+      expect(["left", "right", "below"]).toContain(slotOf("chart"));
+      expect(["left", "right", "below"]).toContain(slotOf("timeline"));
+    });
+
+    it("tells the model when to use a Timeline", async () => {
+      const { client, parseCalls } = scripted([researched], shaped);
+      await createBriefingGenerator(client, config)("Q?");
+      expect(String(parseCalls[0]!.system)).toMatch(/Timeline/);
+      expect(String(parseCalls[0]!.system)).toMatch(/YYYY-MM-DD/);
     });
   });
 });

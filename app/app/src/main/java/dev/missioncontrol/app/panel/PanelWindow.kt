@@ -47,6 +47,7 @@ private fun PanelBody(panel: Panel) {
             is PanelContent.Summary -> Text(text = content.text, fontSize = 20.sp, lineHeight = 30.sp)
             is PanelContent.Sources -> SourcesList(content.items)
             is PanelContent.Chart -> ChartView(content)
+            is PanelContent.Timeline -> TimelineView(content)
         }
     }
 }

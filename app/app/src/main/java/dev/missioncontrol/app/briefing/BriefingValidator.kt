@@ -37,6 +37,9 @@ object BriefingValidator {
     private const val MAX_CHART_POINTS = 12
     private const val MAX_AXIS_LABEL = 40
     private const val MAX_POINT_LABEL = 24
+    private const val MIN_TIMELINE_ENTRIES = 2
+    private const val MAX_TIMELINE_ENTRIES = 12
+    private const val MAX_TIMELINE_LABEL = 140
     private val WEB_URL = Regex("^https?://[^\\s]+$", RegexOption.IGNORE_CASE)
 
     internal val json = Json { ignoreUnknownKeys = true }
@@ -107,6 +110,7 @@ object BriefingValidator {
             ?.let(PanelContent::Summary)
         "sources" -> toSources(content["items"])
         "chart" -> toChart(content)
+        "timeline" -> toTimeline(content)
         else -> null
     }
 
@@ -128,6 +132,18 @@ object BriefingValidator {
         val label = point.text("label", MAX_POINT_LABEL) ?: return null
         val value = (point["value"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it.isFinite() } ?: return null
         return ChartPoint(label, value)
+    }
+
+    /** A Timeline needs 2-12 entries with real dates, already in chronological order (the proxy sorts them). */
+    private fun toTimeline(content: JsonObject): PanelContent.Timeline? {
+        val raw = (content["entries"] as? JsonArray)?.takeIf { it.size in MIN_TIMELINE_ENTRIES..MAX_TIMELINE_ENTRIES } ?: return null
+        val entries = raw.map { element ->
+            val entry = element as? JsonObject ?: return null
+            val date = entry.text("date", MAX_ID) ?: return null
+            TimelineEntry(date, TimelineDate.parse(date) ?: return null, entry.text("label", MAX_TIMELINE_LABEL) ?: return null)
+        }
+        if (entries.zipWithNext().any { (a, b) -> a.`when` > b.`when` }) return null
+        return PanelContent.Timeline(entries)
     }
 
     /** A Sources Panel is valid only if every item is: the proxy builds them from real citations. */

@@ -102,4 +102,19 @@ class BriefingValidatorTest {
             assertEquals(name, listOf("p-summary", "p-sources"), valid(name).panels.map { it.id })
         }
     }
+
+    @Test
+    fun `timeline fixture produces its entries in order, BCE dates included`() {
+        val timeline = valid("valid-timeline-briefing.json").panels.single { it.id == "p-timeline" }.content as PanelContent.Timeline
+
+        assertEquals(listOf("-0240", "1961-05-25", "1968-12", "1969-07-20", "1969-07-20", "1972"), timeline.entries.map { it.date })
+        assertEquals("Apollo 11 lands on the Moon", timeline.entries[3].label)
+    }
+
+    @Test
+    fun `timelines with one entry, entries out of order or a malformed date are dropped and the rest survive`() {
+        listOf("invalid-timeline-one-entry.json", "invalid-timeline-out-of-order.json", "invalid-timeline-bad-date.json").forEach { name ->
+            assertEquals(name, listOf("p-summary", "p-sources"), valid(name).panels.map { it.id })
+        }
+    }
 }
