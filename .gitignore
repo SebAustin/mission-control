@@ -1,0 +1,15 @@
+# Local tooling / notes not meant for the public repo
+.remember/
+Plan.rtfd/
+.DS_Store
+
+# Secrets — the Anthropic key lives only in Vercel (see docs/adr/0002)
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+
+# Node (proxy)
+node_modules/
+.vercel/

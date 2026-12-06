@@ -1,0 +1,3 @@
+# One WindowContainer per Panel, not a Stage
+
+Each Panel is its own PICO Spatial SDK `WindowContainer` in the Shared Space, opened at runtime and placed relative to the Question Bar. We chose this over a full-space `Stage` with Panels attached to 3D entities. The system gives us move and close for free, passthrough stays visible, and our limited build time goes into the Briefing experience rather than grab-and-drag plumbing. The cost is that placement is constrained to anchor-relative orientations, and the app may not be able to read where a user dragged a window. As a result, History restores Panels to their Slots, not to their exact dragged positions.
