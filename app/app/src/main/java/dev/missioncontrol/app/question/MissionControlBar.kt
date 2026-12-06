@@ -18,6 +18,7 @@ import dev.missioncontrol.app.briefing.FailureReason
 import dev.missioncontrol.app.debug.DebugAutoAsk
 import dev.missioncontrol.app.history.FileBriefingStore
 import java.io.File
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import dev.missioncontrol.app.install.InstallId
@@ -26,6 +27,7 @@ import dev.missioncontrol.app.panel.SystemPanel
 import dev.missioncontrol.app.spatial.PanelWindows
 
 private const val LOG_TAG = "MissionControl"
+private const val CLOSE_SETTLE_MS = 400L
 
 /** The Question Bar wired to a [BriefingSession]: Ask → "Preparing…" → Panels, or an Error Panel. */
 @Composable
@@ -47,6 +49,8 @@ fun MissionControlBar() {
 
             override fun showSystem(panel: SystemPanel) = PanelWindows.showSystem(panel, navigator)
 
+            override fun closeWindows(panelIds: List<String>) = PanelWindows.closeWindows(panelIds, navigator)
+
             override suspend fun showMore(briefing: Briefing, newPanelIds: List<String>) {
                 Log.i(LOG_TAG, "Expanded with ${newPanelIds.size} children")
                 PanelWindows.showMore(briefing, newPanelIds, navigator)
@@ -60,6 +64,16 @@ fun MissionControlBar() {
         onDispose { if (BriefingSession.active.value === session) BriefingSession.active.value = null }
     }
     val state by session.state.collectAsState()
+
+    // A Panel window closed by the user cascades to its descendants. The short pause lets an app shutdown
+    // (which closes every window, this one included) cancel this coroutine before anything is marked closed.
+    LaunchedEffect(session) {
+        PanelWindows.userClosedPanels.collect { panelId ->
+            delay(CLOSE_SETTLE_MS)
+            Log.i(LOG_TAG, "Panel closed by the user: $panelId")
+            session.panelClosed(panelId)
+        }
+    }
 
     // Debug builds only (see DebugAutoAsk): run a command dropped in by adb, once, at startup.
     LaunchedEffect(Unit) {

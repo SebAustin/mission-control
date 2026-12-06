@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,6 +40,8 @@ class BriefingSessionTest {
         override suspend fun showBriefing(briefing: Briefing) { shown += briefing }
         override fun showSystem(panel: SystemPanel) { shown += panel }
         override suspend fun showMore(briefing: Briefing, newPanelIds: List<String>) { shown.add(newPanelIds) }
+        val closedWindows = mutableListOf<String>()
+        override fun closeWindows(panelIds: List<String>) { closedWindows += panelIds }
     }
 
     private class ScriptedSource(vararg outcomes: BriefingOutcome) : BriefingSource {
@@ -239,5 +242,39 @@ class BriefingSessionTest {
         advanceUntilIdle()
 
         assertTrue(expander.requests.isEmpty())
+    }
+
+    @Test
+    fun `closing a Panel closes its descendants, saves the Briefing and closes their windows`() = runTest {
+        val store = MemoryStore()
+        val display = FakeDisplay()
+        val grandchild = Panel("g1", "G", Slot.CENTER, "c1", 2, false, PanelContent.Summary("g"))
+        val expanded = briefing.copy(panels = briefing.panels + child + grandchild)
+        val session = session(ScriptedSource(BriefingOutcome.Ready(expanded)), display, store)
+        session.ask("Q?")
+        advanceUntilIdle()
+
+        session.panelClosed("p1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("c1", "g1"), display.closedWindows)
+        assertEquals(true, store.saved.getValue("b1").panels.all { it.closed })
+        assertEquals(true, session.state.value.current?.panels?.all { it.closed })
+    }
+
+    @Test
+    fun `a close for a Panel that isn't on screen is ignored`() = runTest {
+        val store = MemoryStore()
+        val display = FakeDisplay()
+        val session = session(ScriptedSource(BriefingOutcome.Ready(briefing)), display, store)
+        session.ask("Q?")
+        advanceUntilIdle()
+        val savedBefore = store.saved.getValue("b1")
+
+        session.panelClosed("not-here")
+        advanceUntilIdle()
+
+        assertTrue(display.closedWindows.isEmpty())
+        assertSame(savedBefore, store.saved.getValue("b1"))
     }
 }

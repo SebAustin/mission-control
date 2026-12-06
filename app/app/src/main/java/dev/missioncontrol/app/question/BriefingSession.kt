@@ -6,6 +6,7 @@ import dev.missioncontrol.app.network.BriefingSource
 import dev.missioncontrol.app.panel.SystemPanel
 import dev.missioncontrol.app.panel.SystemPanels
 import android.util.Log
+import dev.missioncontrol.app.briefing.CloseCascade
 import dev.missioncontrol.app.briefing.FailureReason
 import dev.missioncontrol.app.expand.ExpandOutcome
 import dev.missioncontrol.app.expand.ExpandRules
@@ -29,6 +30,8 @@ interface BriefingDisplay {
     fun showSystem(panel: SystemPanel)
     /** The showing Briefing grew to [briefing]; open only [newPanelIds]. */
     suspend fun showMore(briefing: Briefing, newPanelIds: List<String>)
+    /** Close these Panels' windows (descendants of a Panel the user closed). */
+    fun closeWindows(panelIds: List<String>)
 }
 
 /**
@@ -108,6 +111,19 @@ class BriefingSession(
                 mutableState.update { it.copy(expandingPanelId = null) }
             }
         }
+    }
+
+    /**
+     * The user closed [panelId]'s window: it and every Panel Expanded from it become `closed` in the Briefing and
+     * in History, and the descendants' windows close too. Closes for Panels not on screen are ignored.
+     */
+    fun panelClosed(panelId: String) {
+        val current = mutableState.value.current ?: return
+        val (updated, newlyClosed) = CloseCascade.close(current, panelId)
+        if (newlyClosed.isEmpty()) return
+        mutableState.update { it.copy(current = updated) }
+        display.closeWindows(newlyClosed.filterNot { it == panelId })
+        scope.launch { save(updated) }
     }
 
     /** Replaces the scene with the History Panel, listing saved Briefings newest first. */

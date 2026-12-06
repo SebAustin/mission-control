@@ -15,7 +15,10 @@ import com.pico.spatial.ui.foundation.dsl.Placement
 import com.pico.spatial.ui.foundation.dsl.PlacementContext
 import com.pico.spatial.ui.platform.containers.SpatialNavigator
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -42,6 +45,14 @@ object PanelWindows {
 
     private val pending = ArrayDeque<PlacementSpec>()
     private val lock = Any()
+
+    /** Windows the app itself is closing; their disposal is not a user's close. */
+    private val expectedCloses = mutableSetOf<String>()
+
+    private val closedByUser = MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    /** Panel ids whose windows the user closed (system close button), as opposed to the app replacing the scene. */
+    val userClosedPanels: SharedFlow<String> = closedByUser.asSharedFlow()
 
     fun panel(id: String?): Panel? = current.value?.panels?.firstOrNull { it.id == id }
 
@@ -91,7 +102,25 @@ object PanelWindows {
         navigator.openWindowContainer(PANEL_ID, SYSTEM_PANEL_TAG, Bundle().apply { putString(ARG_PANEL_ID, SYSTEM_PANEL_TAG) })
     }
 
+    /** Closes these Panels' windows (the app's own close, so it isn't reported as a user's). */
+    fun closeWindows(panelIds: List<String>, navigator: SpatialNavigator) {
+        synchronized(lock) { expectedCloses += panelIds }
+        panelIds.forEach { navigator.closeWindowContainer(PANEL_ID, it) }
+    }
+
+    /**
+     * Called when a Panel window's content goes away. [finishing] is whether its host activity is finishing, i.e.
+     * the window itself closed rather than being recreated. Reports a user's close unless the app closed it.
+     */
+    fun onPanelWindowDisposed(panelId: String, finishing: Boolean) {
+        if (!finishing || panelId == SYSTEM_PANEL_TAG) return
+        val expected = synchronized(lock) { expectedCloses.remove(panelId) }
+        if (!expected) closedByUser.tryEmit(panelId)
+    }
+
     fun closeAll(navigator: SpatialNavigator) {
+        val open = current.value?.panels.orEmpty().filterNot { it.closed }.map { it.id }
+        synchronized(lock) { expectedCloses += open }
         navigator.closeWindowContainer(PANEL_ID, null)
         synchronized(lock) { pending.clear() }
         current.value = null

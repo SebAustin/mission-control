@@ -9,10 +9,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,6 +36,10 @@ import dev.missioncontrol.app.spatial.PanelWindows
 /** Content of one Panel window. [panelId] comes from the window's open() bundle. */
 @Composable
 fun PanelWindow(panelId: String?) {
+    val context = LocalContext.current
+    DisposableEffect(panelId) {
+        onDispose { panelId?.let { PanelWindows.onPanelWindowDisposed(it, context.findActivity()?.isFinishing == true) } }
+    }
     if (panelId == PanelWindows.SYSTEM_PANEL_TAG) {
         SystemPanelWindow()
         return
@@ -152,4 +161,10 @@ private fun SourcesList(items: List<SourceItem>) {
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

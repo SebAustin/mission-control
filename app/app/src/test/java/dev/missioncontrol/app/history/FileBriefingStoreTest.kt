@@ -94,4 +94,21 @@ class FileBriefingStoreTest {
     fun `loading an unknown id gives nothing`() {
         assertNull(store().load("missing"))
     }
+
+    @Test
+    fun `closing a parent with two levels of children is saved and survives reopening`() {
+        val store = store()
+        val expanded = briefing("b1", "Q", "2026-12-06T10:00:00Z").let { b ->
+            b.copy(panels = b.panels + listOf(
+                Panel("c1", "Child", Slot.CENTER, "b1-a", 1, false, PanelContent.Summary("c")),
+                Panel("g1", "Grandchild", Slot.CENTER, "c1", 2, false, PanelContent.Summary("g")),
+            ))
+        }
+        store.save(expanded)
+
+        store.save(dev.missioncontrol.app.briefing.CloseCascade.close(expanded, "b1-a").first)
+
+        val reopened = store.load("b1")!!
+        assertEquals(setOf("b1-a", "b1-b", "c1", "g1"), reopened.panels.filter { it.closed }.map { it.id }.toSet())
+    }
 }
