@@ -79,4 +79,27 @@ class BriefingValidatorTest {
         assertTrue(result is BriefingValidation.Valid)
         assertEquals(listOf("p-summary", "p-sources"), (result as BriefingValidation.Valid).briefing.panels.map { it.id })
     }
+
+    @Test
+    fun `chart fixture produces a bar Chart with its axis labels and points`() {
+        val chart = valid("valid-chart-briefing.json").panels.single { it.id == "p-chart" }
+
+        assertEquals(Slot.LEFT, chart.slot)
+        assertEquals(
+            PanelContent.Chart(
+                kind = ChartKind.BAR,
+                xLabel = "Year",
+                yLabel = "Successful landings",
+                points = listOf(ChartPoint("2021", 31.0), ChartPoint("2022", 60.0), ChartPoint("2023", 91.0), ChartPoint("2024", 129.5)),
+            ),
+            chart.content,
+        )
+    }
+
+    @Test
+    fun `charts with one point, a text value or an unknown kind are dropped and the rest survive`() {
+        listOf("invalid-chart-one-point.json", "invalid-chart-string-value.json", "invalid-chart-unknown-kind.json").forEach { name ->
+            assertEquals(name, listOf("p-summary", "p-sources"), valid(name).panels.map { it.id })
+        }
+    }
 }

@@ -1,4 +1,12 @@
-import { BriefingRequestSchema, BriefingSchema, type Briefing, type ErrorCode, type Slot, type SourceItem } from "./contract.js";
+import {
+  BriefingRequestSchema,
+  BriefingSchema,
+  type Briefing,
+  type ChartContent,
+  type ErrorCode,
+  type Slot,
+  type SourceItem,
+} from "./contract.js";
 import { UpstreamError } from "./errors.js";
 import type { RateLimiter } from "./rateLimit.js";
 import { assignSlots } from "./slots.js";
@@ -10,7 +18,10 @@ export const MAX_BODY_BYTES = 8 * 1024;
 export interface PanelDraft {
   slot: Slot;
   title: string;
-  content: { type: "summary"; text: string } | { type: "sources"; items: SourceItem[] };
+  content:
+    | { type: "summary"; text: string }
+    | { type: "sources"; items: SourceItem[] }
+    | ({ type: "chart" } & ChartContent);
 }
 
 export interface BriefingDraft {
@@ -65,15 +76,15 @@ const buildBriefing = (question: string, draft: BriefingDraft, deps: HandlerDeps
     question,
     createdAt: deps.now().toISOString(),
     isSample: false,
-    panels: draft.panels.map((panel, i) => ({
+    panels: draft.panels.map(({ content: { type, ...content }, ...panel }, i) => ({
       id: deps.newId(),
-      type: panel.content.type,
+      type,
       title: panel.title,
       slot: slots[i],
       parentId: null,
       depth: 0,
       closed: false,
-      content: panel.content.type === "summary" ? { text: panel.content.text } : { items: panel.content.items },
+      content,
     })),
   });
 };

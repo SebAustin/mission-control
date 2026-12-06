@@ -1,7 +1,18 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { MAX_SOURCES, MAX_TOP_LEVEL_PANELS, SlotSchema, type SourceItem } from "./contract.js";
+import {
+  ChartKindSchema,
+  MAX_AXIS_LABEL,
+  MAX_CHART_POINTS,
+  MAX_POINT_LABEL,
+  MAX_SOURCES,
+  MAX_TOP_LEVEL_PANELS,
+  MIN_CHART_POINTS,
+  SlotSchema,
+  type ChartContent,
+  type SourceItem,
+} from "./contract.js";
 import { UpstreamError } from "./errors.js";
 import type { BriefingDraft, PanelDraft } from "./handler.js";
 
@@ -23,8 +34,25 @@ export interface GeneratorConfig {
 export const MAX_SEARCHES = 4;
 /** How many times a paused research turn is resumed before giving up. */
 const MAX_CONTINUATIONS = 3;
-/** Summary Panels per Briefing; the Sources Panel is the last top-level Panel. */
+/** Summary Panels per Briefing; the Sources Panel (and a Chart, if any) take the remaining top-level Slots. */
 const MAX_SUMMARIES = MAX_TOP_LEVEL_PANELS - 1;
+
+type ProposedChart = NonNullable<z.infer<typeof ShapeSchema>["chart"]>;
+
+/**
+ * Turns the model's proposed chart into contract-valid content, or null when too little of it is usable:
+ * non-finite values and blank labels are dropped, labels are shortened, and at most MAX_CHART_POINTS are kept.
+ */
+const toChartContent = (chart: ProposedChart): ChartContent | null => {
+  const points = chart.points
+    .filter((p) => Number.isFinite(p.value) && p.label.trim().length > 0)
+    .slice(0, MAX_CHART_POINTS)
+    .map((p) => ({ label: p.label.trim().slice(0, MAX_POINT_LABEL), value: p.value }));
+  const xLabel = chart.xLabel.trim().slice(0, MAX_AXIS_LABEL);
+  const yLabel = chart.yLabel.trim().slice(0, MAX_AXIS_LABEL);
+  if (points.length < MIN_CHART_POINTS || !xLabel || !yLabel || !chart.title.trim()) return null;
+  return { kind: chart.kind, xLabel, yLabel, points };
+};
 
 /** Refusals on either step are retried server-side on a fallback model before surfacing as stop_reason "refusal". */
 const fallback = (): { betas: Anthropic.Beta.AnthropicBeta[]; fallbacks: "default" } => ({
@@ -52,6 +80,12 @@ const SHAPE_PROMPT = [
   `From the research notes, write 1 to ${MAX_SUMMARIES} Summary Panels: the first answers the Question directly and goes in center;`,
   "add more only for genuinely distinct aspects worth comparing side by side, each in its own Slot.",
   "Also choose a Slot and a short title for the Sources Panel, which will list the numbered sources.",
+  `If the notes contain at least ${MIN_CHART_POINTS} comparable numbers in the same unit (amounts over time, sizes of things),`,
+  `add one Chart Panel: a bar chart to compare categories or a line chart for a trend over time, ${MIN_CHART_POINTS}-${MAX_CHART_POINTS} points,`,
+  "short point labels, axis labels that name the unit (for example \"Population (millions)\").",
+  "Use only numbers stated in the research notes; never estimate or invent values. Otherwise set chart to null.",
+  `With a Chart, write at most ${MAX_TOP_LEVEL_PANELS - 2} Summary Panels, and put the Chart in an inner Slot (left, right or below)`,
+  "so it is in view; the far Slots suit the Sources and secondary aspects.",
   "Use each Slot at most once. Titles: at most 8 words. Text: 2-4 plain sentences, no markdown, no lists, no citation markers.",
   "Use only facts from the research notes.",
   CONTENT_RULES,
@@ -71,7 +105,42 @@ const ShapeSchema = z.object({
     slot: SlotSchema.describe("Where the Sources Panel goes."),
     title: z.string().describe("Short title for the list of sources, at most 6 words."),
   }),
+  chart: z
+    .object({
+      slot: SlotSchema.describe("Where the Chart Panel goes."),
+      title: z.string().describe("What the chart shows, at most 8 words."),
+      kind: ChartKindSchema.describe("bar to compare categories, line for a trend over time."),
+      xLabel: z.string().describe("Horizontal axis label."),
+      yLabel: z.string().describe("Vertical axis label, including the unit."),
+      points: z.array(z.object({ label: z.string(), value: z.number() })).describe("In display order."),
+    })
+    .nullable()
+    .describe("A Chart Panel, or null when the notes have no comparable numbers."),
 });
+
+/** Slots in the default field of view beside the Question Bar (center is kept for the main answer). */
+const INNER_SLOTS = ["left", "right", "below"] as const;
+
+/**
+ * A Chart is the most visual Panel, so it must open in view. If the model put it elsewhere, move it to a free
+ * inner Slot, or swap it with the first secondary Summary in one. Returns new Panel objects; inputs are unchanged.
+ */
+const keepChartInView = (panels: PanelDraft[]): PanelDraft[] => {
+  const chartAt = panels.findIndex((p) => p.content.type === "chart");
+  const chart = panels[chartAt];
+  if (!chart || (INNER_SLOTS as readonly string[]).includes(chart.slot)) return panels;
+
+  const used = new Set(panels.map((p) => p.slot));
+  const free = INNER_SLOTS.find((s) => !used.has(s));
+  if (free) return panels.map((p, i) => (i === chartAt ? { ...p, slot: free } : p));
+
+  const swapAt = panels.findIndex(
+    (p, i) => i > 0 && p.content.type === "summary" && (INNER_SLOTS as readonly string[]).includes(p.slot),
+  );
+  if (swapAt < 0) return panels;
+  const swapped = panels[swapAt]!.slot;
+  return panels.map((p, i) => (i === chartAt ? { ...p, slot: swapped } : i === swapAt ? { ...p, slot: chart.slot } : p));
+};
 
 interface Research {
   notes: string;
@@ -184,7 +253,9 @@ export function createBriefingGenerator(client: BriefingClient, config: Generato
     }
     const layout = await shape(client, config, question, found);
 
-    const summaries: PanelDraft[] = layout.summaries.slice(0, MAX_SUMMARIES).map((s) => ({
+    const chart = layout.chart ? toChartContent(layout.chart) : null;
+    const summaryLimit = chart ? MAX_SUMMARIES - 1 : MAX_SUMMARIES;
+    const summaries: PanelDraft[] = layout.summaries.slice(0, summaryLimit).map((s) => ({
       slot: s.slot,
       title: s.title.trim(),
       content: { type: "summary", text: s.text.trim() },
@@ -194,6 +265,8 @@ export function createBriefingGenerator(client: BriefingClient, config: Generato
       title: layout.sources.title.trim(),
       content: { type: "sources", items: found.sources },
     };
-    return { panels: [...summaries, sources] };
+    const charts: PanelDraft[] =
+      chart && layout.chart ? [{ slot: layout.chart.slot, title: layout.chart.title.trim(), content: { type: "chart", ...chart } }] : [];
+    return { panels: keepChartInView([...summaries, ...charts, sources]) };
   };
 }

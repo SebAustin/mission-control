@@ -1,6 +1,7 @@
 package dev.missioncontrol.app.spatial
 
 import android.os.Bundle
+import android.util.Log
 import dev.missioncontrol.app.briefing.Briefing
 import dev.missioncontrol.app.briefing.Panel
 import dev.missioncontrol.app.briefing.Slot
@@ -13,6 +14,7 @@ import com.pico.spatial.ui.foundation.dsl.ContainerProxy
 import com.pico.spatial.ui.foundation.dsl.Placement
 import com.pico.spatial.ui.foundation.dsl.PlacementContext
 import com.pico.spatial.ui.platform.containers.SpatialNavigator
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,16 +45,30 @@ object PanelWindows {
 
     fun panel(id: String?): Panel? = current.value?.panels?.firstOrNull { it.id == id }
 
-    /** Replaces whatever Briefing is showing with [briefing], opening one window per open Panel. */
-    fun show(briefing: Briefing, navigator: SpatialNavigator) {
+    /**
+     * Pause between opening the Panels anchored on the Question Bar and the far Panels anchored on them:
+     * opening a window is asynchronous, so a far Panel opened in the same burst would find no anchor and
+     * land on top of the inner Panel.
+     */
+    private const val FAR_PANEL_DELAY_MS = 700L
+
+    /** Replaces whatever Briefing is showing with [briefing], opening one window per open top-level Panel. */
+    suspend fun show(briefing: Briefing, navigator: SpatialNavigator) {
         closeAll(navigator)
         current.value = briefing
         val open = briefing.panels.filter { !it.closed && it.depth == 0 }.associateBy { it.slot }
-        LayoutPlanner.plan(open.keys).forEach { (slot, spec) ->
-            val panel = open.getValue(slot)
-            synchronized(lock) { pending.addLast(spec) }
-            navigator.openWindowContainer(PANEL_ID, panel.id, Bundle().apply { putString(ARG_PANEL_ID, panel.id) })
-        }
+        val (anchoredOnPanels, anchoredOnBar) = LayoutPlanner.plan(open.keys).partition { (_, spec) -> spec.anchor is Anchor.PanelIn }
+
+        anchoredOnBar.forEach { (slot, spec) -> open(open.getValue(slot), spec, navigator) }
+        if (anchoredOnPanels.isEmpty()) return
+        delay(FAR_PANEL_DELAY_MS)
+        if (current.value !== briefing) return // replaced or closed meanwhile
+        anchoredOnPanels.forEach { (slot, spec) -> open(open.getValue(slot), spec, navigator) }
+    }
+
+    private fun open(panel: Panel, spec: PlacementSpec, navigator: SpatialNavigator) {
+        synchronized(lock) { pending.addLast(spec) }
+        navigator.openWindowContainer(PANEL_ID, panel.id, Bundle().apply { putString(ARG_PANEL_ID, panel.id) })
     }
 
     /** Replaces whatever is showing with one System Panel in the center Slot (on top of the Question Bar). */
@@ -75,7 +91,9 @@ object PanelWindows {
         val spec = synchronized(lock) { pending.removeFirstOrNull() } ?: return Placement.none()
         // If a far Panel's inner anchor isn't registered yet, place it beside the Question Bar instead.
         val anchor = resolve(spec.anchor, context.containers)
-            ?: resolve(Anchor.QuestionBar, context.containers)
+            ?: resolve(Anchor.QuestionBar, context.containers).also {
+                Log.w("MissionControl", "Anchor ${spec.anchor} not open yet; placing beside the Question Bar")
+            }
             ?: return Placement.none()
         return when (spec.side) {
             Side.TOP -> Placement.top(anchor)

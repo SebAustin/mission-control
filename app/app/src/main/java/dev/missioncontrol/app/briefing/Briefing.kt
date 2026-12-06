@@ -22,7 +22,20 @@ data class Panel(
 sealed interface PanelContent {
     data class Summary(val text: String) : PanelContent
     data class Sources(val items: List<SourceItem>) : PanelContent
+    data class Chart(val kind: ChartKind, val xLabel: String, val yLabel: String, val points: List<ChartPoint>) : PanelContent
 }
+
+enum class ChartKind(val wireName: String) {
+    BAR("bar"),
+    LINE("line"),
+    ;
+
+    companion object {
+        fun fromWire(name: String?): ChartKind? = entries.firstOrNull { it.wireName == name }
+    }
+}
+
+data class ChartPoint(val label: String, val value: Double)
 
 /** One web page a Briefing drew on. [publisher] is the site's host name, when known. */
 data class SourceItem(val title: String, val url: String, val publisher: String?)

@@ -8,6 +8,10 @@ export const MAX_PANELS = 12;
 export const MIN_TOP_LEVEL_PANELS = 2;
 export const MAX_TOP_LEVEL_PANELS = 6;
 export const MAX_SOURCES = 12;
+export const MIN_CHART_POINTS = 2;
+export const MAX_CHART_POINTS = 12;
+export const MAX_AXIS_LABEL = 40;
+export const MAX_POINT_LABEL = 24;
 
 export const SlotSchema = z.enum(["center", "left", "right", "farLeft", "farRight", "below"]);
 
@@ -27,6 +31,19 @@ export const SourceItemSchema = z
   })
   .strict();
 
+export const ChartKindSchema = z.enum(["bar", "line"]);
+
+export const ChartPointSchema = z.object({ label: nonBlank(MAX_POINT_LABEL), value: z.number().finite() }).strict();
+
+export const ChartContentSchema = z
+  .object({
+    kind: ChartKindSchema,
+    xLabel: nonBlank(MAX_AXIS_LABEL),
+    yLabel: nonBlank(MAX_AXIS_LABEL),
+    points: z.array(ChartPointSchema).min(MIN_CHART_POINTS).max(MAX_CHART_POINTS),
+  })
+  .strict();
+
 export const SourcesContentSchema = z.object({ items: z.array(SourceItemSchema).min(1).max(MAX_SOURCES) }).strict();
 
 const PanelBase = {
@@ -41,6 +58,7 @@ const PanelBase = {
 export const PanelSchema = z.discriminatedUnion("type", [
   z.object({ ...PanelBase, type: z.literal("summary"), content: SummaryContentSchema }).strict(),
   z.object({ ...PanelBase, type: z.literal("sources"), content: SourcesContentSchema }).strict(),
+  z.object({ ...PanelBase, type: z.literal("chart"), content: ChartContentSchema }).strict(),
 ]);
 
 export const BriefingSchema = z
@@ -75,6 +93,7 @@ export type Briefing = z.infer<typeof BriefingSchema>;
 export type Panel = z.infer<typeof PanelSchema>;
 export type Slot = z.infer<typeof SlotSchema>;
 export type SourceItem = z.infer<typeof SourceItemSchema>;
+export type ChartContent = z.infer<typeof ChartContentSchema>;
 
 export const BriefingRequestSchema = z
   .object({

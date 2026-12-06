@@ -47,6 +47,7 @@ fun MissionControlBar() {
         scope.launch {
             when (val outcome = source.ask(question)) {
                 is BriefingOutcome.Ready -> {
+                    Log.i(LOG_TAG, "Briefing ready: " + outcome.briefing.panels.joinToString { "${it.slot.wireName}=${it.content::class.simpleName}" })
                     PanelWindows.show(outcome.briefing, navigator)
                     statusRes = null
                 }

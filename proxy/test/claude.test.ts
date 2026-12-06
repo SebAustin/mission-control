@@ -52,8 +52,26 @@ const shaped: ParseReply = {
       { slot: "left", title: "Why it matters", text: "Reuse cuts launch costs." },
     ],
     sources: { slot: "right", title: "Where this comes from" },
+    chart: null,
   },
 };
+
+const CHART = {
+  slot: "below",
+  title: "Landings per year",
+  kind: "bar",
+  xLabel: "Year",
+  yLabel: "Landings",
+  points: [
+    { label: "2022", value: 60 },
+    { label: "2023", value: 91 },
+  ],
+};
+
+const withLayout = (changes: Record<string, unknown>): ParseReply => ({
+  ...shaped,
+  parsed_output: { ...(shaped.parsed_output as object), ...changes },
+});
 
 const config = { model: "claude-opus-5-5", effort: "low" as const };
 
@@ -180,5 +198,69 @@ describe("Briefing generator: step 2, shape into Panels", () => {
   ])("maps a failed shaping step to UpstreamError(%s)", async (reason, reply) => {
     const { client } = scripted([researched], reply);
     await expect(createBriefingGenerator(client, config)("Q?")).rejects.toMatchObject({ name: "UpstreamError", reason });
+  });
+
+  describe("Chart Panel", () => {
+    it("adds a Chart Panel between the Summaries and the Sources when the model proposes one", async () => {
+      const { client } = scripted([researched], withLayout({ chart: CHART }));
+      const draft = await createBriefingGenerator(client, config)("Q?");
+
+      expect(draft.panels.map((p) => p.content.type)).toEqual(["summary", "summary", "chart", "sources"]);
+      expect(draft.panels[2]).toEqual({
+        slot: "below",
+        title: "Landings per year",
+        content: { type: "chart", kind: "bar", xLabel: "Year", yLabel: "Landings", points: CHART.points },
+      });
+    });
+
+    it("leaves the Chart out when the model returns null", async () => {
+      const { client } = scripted([researched], shaped);
+      const draft = await createBriefingGenerator(client, config)("Q?");
+      expect(draft.panels.some((p) => p.content.type === "chart")).toBe(false);
+    });
+
+    it("drops a Chart with fewer than 2 usable points instead of failing the Briefing", async () => {
+      const thin = { ...CHART, points: [{ label: "2023", value: 91 }, { label: "2024", value: Number.NaN }] };
+      const { client } = scripted([researched], withLayout({ chart: thin }));
+      const draft = await createBriefingGenerator(client, config)("Q?");
+      expect(draft.panels.some((p) => p.content.type === "chart")).toBe(false);
+    });
+
+    it("makes room for the Chart by keeping at most 4 Summaries", async () => {
+      const summaries = Array.from({ length: 5 }, (_, i) => ({ slot: "center", title: `T${i}`, text: "x" }));
+      const { client } = scripted([researched], withLayout({ summaries, chart: CHART }));
+      const draft = await createBriefingGenerator(client, config)("Q?");
+
+      expect(draft.panels).toHaveLength(6);
+      expect(draft.panels.map((p) => p.content.type)).toEqual(["summary", "summary", "summary", "summary", "chart", "sources"]);
+    });
+
+    it("tells the model to chart only numbers from the research notes", async () => {
+      const { client, parseCalls } = scripted([researched], shaped);
+      await createBriefingGenerator(client, config)("Q?");
+      expect(String(parseCalls[0]!.system)).toMatch(/Chart/);
+      expect(String(parseCalls[0]!.system)).toMatch(/only numbers (stated|that appear) in the research notes/i);
+    });
+    it("keeps a Chart in view: from a far Slot it swaps with a secondary Summary in an inner Slot", async () => {
+      const summaries = [
+        { slot: "center", title: "Main", text: "x" },
+        { slot: "left", title: "Aspect", text: "y" },
+        { slot: "right", title: "Other", text: "z" },
+        { slot: "below", title: "More", text: "w" },
+      ];
+      const { client } = scripted([researched], withLayout({ summaries, chart: { ...CHART, slot: "farLeft" }, sources: { slot: "farRight", title: "S" } }));
+      const draft = await createBriefingGenerator(client, config)("Q?");
+      const slotOf = (type: string) => draft.panels.find((p) => p.content.type === type)?.slot;
+
+      expect(slotOf("chart")).toBe("left");
+      expect(draft.panels.find((p) => p.title === "Aspect")?.slot).toBe("farLeft");
+    });
+
+    it("moves a far Chart to a free inner Slot when there is one", async () => {
+      const { client } = scripted([researched], withLayout({ chart: { ...CHART, slot: "farRight" } }));
+      const draft = await createBriefingGenerator(client, config)("Q?");
+      // Summaries use center + left, Sources right: below is free.
+      expect(draft.panels.find((p) => p.content.type === "chart")?.slot).toBe("below");
+    });
   });
 });

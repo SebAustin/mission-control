@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
@@ -31,6 +33,10 @@ object BriefingValidator {
     private const val MAX_SOURCE_TITLE = 200
     private const val MAX_URL = 2000
     private const val MAX_PUBLISHER = 80
+    private const val MIN_CHART_POINTS = 2
+    private const val MAX_CHART_POINTS = 12
+    private const val MAX_AXIS_LABEL = 40
+    private const val MAX_POINT_LABEL = 24
     private val WEB_URL = Regex("^https?://[^\\s]+$", RegexOption.IGNORE_CASE)
 
     internal val json = Json { ignoreUnknownKeys = true }
@@ -100,7 +106,28 @@ object BriefingValidator {
             ?.takeIf { it.isNotEmpty() && it.length <= MAX_SUMMARY }
             ?.let(PanelContent::Summary)
         "sources" -> toSources(content["items"])
+        "chart" -> toChart(content)
         else -> null
+    }
+
+    private fun JsonObject.text(key: String, max: Int): String? =
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() && it.length <= max }
+
+    /** A Chart needs a known kind, both axis labels, and 2-12 points whose values are JSON numbers (not strings). */
+    private fun toChart(content: JsonObject): PanelContent.Chart? {
+        val kind = ChartKind.fromWire((content["kind"] as? JsonPrimitive)?.contentOrNull) ?: return null
+        val xLabel = content.text("xLabel", MAX_AXIS_LABEL) ?: return null
+        val yLabel = content.text("yLabel", MAX_AXIS_LABEL) ?: return null
+        val raw = (content["points"] as? JsonArray)?.takeIf { it.size in MIN_CHART_POINTS..MAX_CHART_POINTS } ?: return null
+        val points = raw.map { toChartPoint(it) ?: return null }
+        return PanelContent.Chart(kind, xLabel, yLabel, points)
+    }
+
+    private fun toChartPoint(element: JsonElement): ChartPoint? {
+        val point = element as? JsonObject ?: return null
+        val label = point.text("label", MAX_POINT_LABEL) ?: return null
+        val value = (point["value"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it.isFinite() } ?: return null
+        return ChartPoint(label, value)
     }
 
     /** A Sources Panel is valid only if every item is: the proxy builds them from real citations. */
