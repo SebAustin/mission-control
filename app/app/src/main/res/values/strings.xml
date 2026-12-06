@@ -4,6 +4,11 @@
     <string name="question_bar_placeholder">Ask a Question…</string>
     <string name="question_bar_ask">Ask</string>
     <string name="question_bar_asking">Asking…</string>
+    <string name="question_bar_history">History</string>
+    <string name="history_title">History</string>
+    <string name="history_empty">No saved Briefings yet. Every Briefing you ask for is saved here automatically.</string>
+    <string name="history_open">Open</string>
+    <string name="history_delete">Delete</string>
     <string name="status_preparing">Preparing your Briefing…</string>
     <string name="error_rate_limited_title">Daily limit reached</string>
     <string name="error_rate_limited_body">You\'ve used all 20 of today\'s Briefings on this device. New Briefings open again tomorrow (UTC). Until then, you can reopen past Briefings from History or explore a Sample Briefing.</string>

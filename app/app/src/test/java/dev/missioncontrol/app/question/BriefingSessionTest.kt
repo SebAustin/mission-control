@@ -6,11 +6,14 @@ import dev.missioncontrol.app.briefing.FailureReason
 import dev.missioncontrol.app.briefing.Panel
 import dev.missioncontrol.app.briefing.PanelContent
 import dev.missioncontrol.app.briefing.Slot
+import dev.missioncontrol.app.history.BriefingStore
+import dev.missioncontrol.app.history.BriefingSummary
 import dev.missioncontrol.app.network.BriefingSource
 import dev.missioncontrol.app.panel.SystemPanel
 import dev.missioncontrol.app.panel.SystemPanels
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -40,7 +43,17 @@ class BriefingSessionTest {
         override suspend fun ask(question: String): BriefingOutcome = queue.removeFirst().also { asked += question }
     }
 
-    private fun TestScope.session(source: BriefingSource, display: BriefingDisplay) = BriefingSession(source, display, this)
+    /** In-memory BriefingStore, newest first like the file store. */
+    private class MemoryStore : BriefingStore {
+        val saved = linkedMapOf<String, Briefing>()
+        override fun save(briefing: Briefing) { saved[briefing.id] = briefing }
+        override fun list() = saved.values.sortedByDescending { it.createdAt }.map { BriefingSummary(it.id, it.question, it.createdAt, it.isSample) }
+        override fun load(id: String) = saved[id]
+        override fun delete(id: String) { saved.remove(id) }
+    }
+
+    private fun TestScope.session(source: BriefingSource, display: BriefingDisplay, store: BriefingStore = MemoryStore()) =
+        BriefingSession(source, display, store, this, StandardTestDispatcher(testScheduler))
 
     @Test
     fun `a ready Briefing is shown and the session stops asking`() = runTest {
@@ -101,5 +114,66 @@ class BriefingSessionTest {
         advanceUntilIdle()
 
         assertEquals(listOf("first"), asked)
+    }
+
+    @Test
+    fun `every ready Briefing is saved to History, failures are not`() = runTest {
+        val store = MemoryStore()
+        val source = ScriptedSource(BriefingOutcome.Ready(briefing), BriefingOutcome.Failed(FailureReason.UPSTREAM))
+        val session = session(source, FakeDisplay(), store)
+
+        session.ask("Q?")
+        advanceUntilIdle()
+        session.ask("Q2?")
+        advanceUntilIdle()
+
+        assertEquals(listOf("b1"), store.saved.keys.toList())
+    }
+
+    @Test
+    fun `History lists saved Briefings newest first and shows the History Panel`() = runTest {
+        val store = MemoryStore().apply {
+            save(briefing.copy(id = "old", createdAt = "2026-12-01T00:00:00Z"))
+            save(briefing.copy(id = "new", createdAt = "2026-12-05T00:00:00Z"))
+        }
+        val display = FakeDisplay()
+        val session = session(ScriptedSource(), display, store)
+
+        session.showHistory()
+        advanceUntilIdle()
+
+        assertEquals(listOf<Any>(SystemPanel.History), display.shown)
+        assertEquals(listOf("new", "old"), session.state.value.history.map { it.id })
+    }
+
+    @Test
+    fun `reopening a saved Briefing shows it without asking the proxy`() = runTest {
+        val store = MemoryStore().apply { save(briefing) }
+        val source = ScriptedSource()
+        val display = FakeDisplay()
+        val session = session(source, display, store)
+
+        session.openSaved("b1")
+        advanceUntilIdle()
+
+        assertEquals(listOf<Any>(briefing), display.shown)
+        assertTrue(source.asked.isEmpty())
+    }
+
+    @Test
+    fun `deleting a saved Briefing removes it from the store and the list`() = runTest {
+        val store = MemoryStore().apply {
+            save(briefing.copy(id = "keep"))
+            save(briefing.copy(id = "gone", createdAt = "2026-12-07T00:00:00Z"))
+        }
+        val session = session(ScriptedSource(), FakeDisplay(), store)
+        session.showHistory()
+        advanceUntilIdle()
+
+        session.deleteSaved("gone")
+        advanceUntilIdle()
+
+        assertEquals(listOf("keep"), store.saved.keys.toList())
+        assertEquals(listOf("keep"), session.state.value.history.map { it.id })
     }
 }

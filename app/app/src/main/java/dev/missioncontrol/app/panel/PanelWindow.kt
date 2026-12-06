@@ -2,6 +2,9 @@ package dev.missioncontrol.app.panel
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +22,7 @@ import dev.missioncontrol.app.R
 import dev.missioncontrol.app.briefing.Panel
 import dev.missioncontrol.app.briefing.PanelContent
 import dev.missioncontrol.app.briefing.SourceItem
+import dev.missioncontrol.app.history.HistoryFormat
 import dev.missioncontrol.app.question.BriefingSession
 import dev.missioncontrol.app.spatial.PanelWindows
 
@@ -57,10 +61,15 @@ private fun PanelBody(panel: Panel) {
 @Composable
 private fun SystemPanelWindow() {
     val panel by PanelWindows.systemPanel.collectAsState()
-    val shown = panel ?: run {
-        Text(text = stringResource(R.string.panel_unavailable), modifier = Modifier.padding(32.dp))
-        return
+    when (val shown = panel) {
+        is SystemPanel.Error -> ErrorPanel(shown)
+        SystemPanel.History -> HistoryPanel()
+        null -> Text(text = stringResource(R.string.panel_unavailable), modifier = Modifier.padding(32.dp))
     }
+}
+
+@Composable
+private fun ErrorPanel(shown: SystemPanel.Error) {
     val session by BriefingSession.active.collectAsState()
     val isRetrying = session?.state?.collectAsState()?.value?.isAsking == true
     Column(
@@ -72,6 +81,36 @@ private fun SystemPanelWindow() {
         if (shown.canRetry) {
             Button(onClick = { session?.retry() }, enabled = session != null && !isRetrying) {
                 Text(text = stringResource(if (isRetrying) R.string.error_retrying else R.string.error_retry))
+            }
+        }
+    }
+}
+
+/** Saved Briefings, newest first: Question and date, with Open and Delete. */
+@Composable
+private fun HistoryPanel() {
+    val session by BriefingSession.active.collectAsState()
+    val history = session?.state?.collectAsState()?.value?.history.orEmpty()
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(text = stringResource(R.string.history_title), fontSize = 28.sp)
+        if (history.isEmpty()) {
+            Text(text = stringResource(R.string.history_empty), fontSize = 20.sp, lineHeight = 30.sp)
+        }
+        history.forEach { item ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(text = item.question, fontSize = 19.sp, lineHeight = 25.sp)
+                    Text(text = HistoryFormat.date(item.createdAt), fontSize = 14.sp)
+                }
+                Button(onClick = { session?.openSaved(item.id) }) { Text(text = stringResource(R.string.history_open)) }
+                Button(onClick = { session?.deleteSaved(item.id) }) { Text(text = stringResource(R.string.history_delete)) }
             }
         }
     }

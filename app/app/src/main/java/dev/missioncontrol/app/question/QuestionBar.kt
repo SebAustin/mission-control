@@ -31,6 +31,7 @@ import dev.missioncontrol.app.R
 @Composable
 fun QuestionBar(
     onAsk: (String) -> Unit,
+    onHistory: () -> Unit,
     isAsking: Boolean,
     status: String?,
     modifier: Modifier = Modifier,
@@ -62,6 +63,9 @@ fun QuestionBar(
             )
             Button(onClick = submit, enabled = canAsk) {
                 Text(text = stringResource(if (isAsking) R.string.question_bar_asking else R.string.question_bar_ask))
+            }
+            Button(onClick = onHistory, enabled = !isAsking) {
+                Text(text = stringResource(R.string.question_bar_history))
             }
         }
         status?.let { Text(text = it) }
