@@ -14,6 +14,7 @@ import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import dev.missioncontrol.app.BuildConfig
 import dev.missioncontrol.app.R
 import dev.missioncontrol.app.briefing.Briefing
+import dev.missioncontrol.app.briefing.FailureReason
 import dev.missioncontrol.app.debug.DebugAutoAsk
 import dev.missioncontrol.app.history.FileBriefingStore
 import java.io.File
@@ -45,9 +46,14 @@ fun MissionControlBar() {
             }
 
             override fun showSystem(panel: SystemPanel) = PanelWindows.showSystem(panel, navigator)
+
+            override suspend fun showMore(briefing: Briefing, newPanelIds: List<String>) {
+                Log.i(LOG_TAG, "Expanded with ${newPanelIds.size} children")
+                PanelWindows.showMore(briefing, newPanelIds, navigator)
+            }
         }
         val store = FileBriefingStore(File(context.applicationContext.filesDir, "briefings"))
-        BriefingSession(source, display, store, scope)
+        BriefingSession(source, source, display, store, scope)
     }
     DisposableEffect(session) {
         BriefingSession.active.value = session
@@ -60,6 +66,12 @@ fun MissionControlBar() {
         when (val command = DebugAutoAsk.consume(context.applicationContext)) {
             null -> Unit
             ":history" -> session.showHistory()
+            ":expand-latest" -> {
+                session.showHistory()
+                session.state.map { it.history }.first { it.isNotEmpty() }.firstOrNull()?.let { session.openSaved(it.id) }
+                val shown = session.state.map { it.current }.first { it != null }
+                shown?.panels?.firstOrNull { it.depth == 0 }?.let { session.expand(it.id) }
+            }
             ":open-latest" -> {
                 session.showHistory()
                 session.state.map { it.history }.first { it.isNotEmpty() }.firstOrNull()?.let { session.openSaved(it.id) }
@@ -69,9 +81,20 @@ fun MissionControlBar() {
     }
 
     QuestionBar(
-        isAsking = state.isAsking,
-        status = if (state.isAsking) stringResource(R.string.status_preparing) else null,
+        isAsking = state.isBusy,
+        status = when {
+            state.isAsking -> stringResource(R.string.status_preparing)
+            state.expandingPanelId != null -> stringResource(R.string.status_expanding)
+            else -> state.notice?.let { stringResource(expandNoticeFor(it)) }
+        },
         onAsk = session::ask,
         onHistory = session::showHistory,
     )
+}
+
+/** One line on the Question Bar when an Expand fails; the Briefing stays on screen. */
+private fun expandNoticeFor(reason: FailureReason): Int = when (reason) {
+    FailureReason.RATE_LIMITED -> R.string.expand_failed_rate_limited
+    FailureReason.NETWORK, FailureReason.TIMEOUT -> R.string.expand_failed_network
+    else -> R.string.expand_failed
 }

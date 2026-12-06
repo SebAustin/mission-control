@@ -1,6 +1,12 @@
 package dev.missioncontrol.app.network
 
+import dev.missioncontrol.app.briefing.Briefing
 import dev.missioncontrol.app.briefing.BriefingOutcome
+import dev.missioncontrol.app.expand.ExpandOutcome
+import dev.missioncontrol.app.expand.ExpandRequest
+import dev.missioncontrol.app.expand.ExpandResponse
+import dev.missioncontrol.app.expand.PanelExpander
+import kotlinx.serialization.json.JsonArray
 import dev.missioncontrol.app.briefing.FailureReason
 import dev.missioncontrol.app.briefing.ProxyResponse
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,7 +39,7 @@ class HttpBriefingSource(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** Told about every transport failure before it becomes [FailureReason.NETWORK], so it isn't lost. */
     private val onTransportError: (IOException) -> Unit = {},
-) : BriefingSource {
+) : BriefingSource, PanelExpander {
 
     override suspend fun ask(question: String): BriefingOutcome {
         if (baseUrl.isBlank()) return BriefingOutcome.Failed(FailureReason.NOT_CONFIGURED)
@@ -41,17 +47,37 @@ class HttpBriefingSource(
             put("question", JsonPrimitive(question))
             put("installId", JsonPrimitive(installId()))
         }.toString()
+        return post("/api/briefing", body, ProxyResponse::parse, BriefingOutcome::Failed)
+    }
 
-        return withContext(dispatcher) {
+    override suspend fun expand(request: ExpandRequest, current: Briefing): ExpandOutcome {
+        if (baseUrl.isBlank()) return ExpandOutcome.Failed(FailureReason.NOT_CONFIGURED)
+        val body = buildJsonObject {
+            put("installId", JsonPrimitive(installId()))
+            put("question", JsonPrimitive(request.question))
+            put("parent", buildJsonObject {
+                put("id", JsonPrimitive(request.parent.id))
+                put("type", JsonPrimitive(request.parent.type))
+                put("slot", JsonPrimitive(request.parent.slot))
+                put("depth", JsonPrimitive(request.parent.depth))
+                put("title", JsonPrimitive(request.parent.title))
+                put("text", JsonPrimitive(request.parent.text))
+            })
+            put("context", JsonArray(request.context.map(::JsonPrimitive)))
+            put("panelCount", JsonPrimitive(request.panelCount))
+        }.toString()
+        return post("/api/expand", body, { ExpandResponse.parse(it, current) }, ExpandOutcome::Failed)
+    }
+
+    private suspend fun <T> post(path: String, body: String, parse: (String) -> T, failed: (FailureReason) -> T): T =
+        withContext(dispatcher) {
             try {
-                val reply = transport.post("${baseUrl.trimEnd('/')}/api/briefing", body)
-                ProxyResponse.parse(reply.body)
+                parse(transport.post("${baseUrl.trimEnd('/')}$path", body).body)
             } catch (e: IOException) {
                 onTransportError(e)
-                BriefingOutcome.Failed(if (e is SocketTimeoutException) FailureReason.TIMEOUT else FailureReason.NETWORK)
+                failed(if (e is SocketTimeoutException) FailureReason.TIMEOUT else FailureReason.NETWORK)
             }
         }
-    }
 }
 
 /** [HttpTransport] over [HttpURLConnection], with explicit timeouts (the model can take a while). */

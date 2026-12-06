@@ -125,4 +125,24 @@ class BriefingValidatorTest {
             .replace("\"slot\": \"right\"", "\"slot\": \"above\"")
         assertTrue(BriefingValidator.validate(allBroken) is BriefingValidation.NothingSurvived)
     }
+
+    @Test
+    fun `an expanded fixture keeps children and grandchildren with their parent links`() {
+        val panels = valid("valid-expanded-briefing.json").panels
+        assertEquals(listOf("p-summary", "p-sources", "p-c1", "p-c2", "p-g1"), panels.map { it.id })
+        assertEquals(listOf(null, null, "p-summary", "p-summary", "p-c1"), panels.map { it.parentId })
+        assertEquals(listOf(0, 0, 1, 1, 2), panels.map { it.depth })
+    }
+
+    @Test
+    fun `children that are orphaned, too deep or at the wrong depth are dropped and the rest survive`() {
+        listOf("invalid-child-orphan.json", "invalid-child-wrong-depth.json", "invalid-child-too-deep.json").forEach { name ->
+            assertEquals(name, listOf("p-summary", "p-sources", "p-c1", "p-c2", "p-g1"), valid(name).panels.map { it.id })
+        }
+    }
+
+    @Test
+    fun `a Briefing is cut to its first 12 Panels`() {
+        assertEquals(12, valid("invalid-thirteen-panels.json").panels.size)
+    }
 }

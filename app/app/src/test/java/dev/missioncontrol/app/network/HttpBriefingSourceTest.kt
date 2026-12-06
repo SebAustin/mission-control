@@ -83,4 +83,24 @@ class HttpBriefingSourceTest {
         val outcome = HttpBriefingSource("https://p.example", { installId }, transport, StandardTestDispatcher(testScheduler)).ask("Q?")
         assertEquals(BriefingOutcome.Failed(FailureReason.TIMEOUT), outcome)
     }
+
+    @Test
+    fun `expand posts the request to the expand endpoint and merges the children`() = runTest {
+        val current = (dev.missioncontrol.app.briefing.BriefingValidator.validate(validBriefing) as dev.missioncontrol.app.briefing.BriefingValidation.Valid).briefing
+        val parent = current.panels.first()
+        var seenUrl = ""
+        var seenBody = ""
+        val child = """{"id":"c1","type":"summary","title":"Deeper","slot":"center","parentId":"${parent.id}","depth":1,"closed":false,"content":{"text":"More."}}"""
+        val transport = HttpTransport { url, body -> seenUrl = url; seenBody = body; HttpReply(200, """{"ok":true,"data":{"panels":[$child]}}""") }
+
+        val outcome = HttpBriefingSource("https://proxy.example", { installId }, transport, StandardTestDispatcher(testScheduler))
+            .expand(dev.missioncontrol.app.expand.ExpandRules.request(current, parent), current)
+
+        assertEquals("https://proxy.example/api/expand", seenUrl)
+        val sent = Json.parseToJsonElement(seenBody).jsonObject
+        assertEquals(installId, sent.getValue("installId").jsonPrimitive.content)
+        assertEquals(parent.id, sent.getValue("parent").jsonObject.getValue("id").jsonPrimitive.content)
+        assertEquals(current.panels.size.toString(), sent.getValue("panelCount").jsonPrimitive.content)
+        assertEquals(listOf("c1"), (outcome as dev.missioncontrol.app.expand.ExpandOutcome.Ready).newPanelIds)
+    }
 }

@@ -134,6 +134,21 @@ export const BriefingSchema = z
     if (new Set(ids).size !== ids.length) {
       ctx.addIssue({ code: "custom", path: ["panels"], message: "Panel ids must be unique" });
     }
+    // Expand children: each points at a Panel in this Briefing and sits exactly one level deeper.
+    const byId = new Map(briefing.panels.map((p) => [p.id, p]));
+    briefing.panels.forEach((panel, i) => {
+      if ((panel.depth === 0) !== (panel.parentId === null)) {
+        ctx.addIssue({ code: "custom", path: ["panels", i], message: "top-level Panels have no parent; children have one" });
+        return;
+      }
+      if (panel.parentId === null) return;
+      const parent = byId.get(panel.parentId);
+      if (!parent) {
+        ctx.addIssue({ code: "custom", path: ["panels", i], message: `parent ${panel.parentId} is not in this Briefing` });
+      } else if (panel.depth !== parent.depth + 1) {
+        ctx.addIssue({ code: "custom", path: ["panels", i], message: "a child must be one level deeper than its parent" });
+      }
+    });
   });
 
 export type Briefing = z.infer<typeof BriefingSchema>;
@@ -152,5 +167,38 @@ export const BriefingRequestSchema = z
     installId: z.uuid(),
   })
   .strict();
+
+/** Children an Expand returns: 1-2 content Panels plus a Sources Panel. */
+export const MIN_EXPAND_CHILDREN = 2;
+export const MAX_EXPAND_CHILDREN = 3;
+/** Deepest a Panel can be and still be Expanded (its children are one level deeper). */
+export const MAX_EXPANDABLE_DEPTH = 1;
+
+const QuestionText = z
+  .string()
+  .transform((s) => s.trim())
+  .pipe(z.string().min(1).max(MAX_QUESTION_LENGTH));
+
+/** POST /api/expand: the Panel to dig into, in plain text, plus enough of the Briefing for context. */
+export const ExpandRequestSchema = z
+  .object({
+    installId: z.uuid(),
+    question: QuestionText,
+    parent: z
+      .object({
+        id: nonBlank(64),
+        type: z.enum(["summary", "sources", "chart", "timeline"]),
+        slot: SlotSchema,
+        depth: z.number().int().min(0).max(MAX_EXPANDABLE_DEPTH),
+        title: nonBlank(120),
+        text: nonBlank(4000),
+      })
+      .strict(),
+    context: z.array(nonBlank(120)).max(MAX_PANELS).default([]),
+    panelCount: z.number().int().min(1).max(MAX_PANELS - MIN_EXPAND_CHILDREN),
+  })
+  .strict();
+
+export type ExpandRequest = z.infer<typeof ExpandRequestSchema>;
 
 export type ErrorCode = "invalid_request" | "rate_limited" | "upstream_error";

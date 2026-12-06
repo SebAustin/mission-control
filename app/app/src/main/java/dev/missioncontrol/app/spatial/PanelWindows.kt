@@ -46,24 +46,36 @@ object PanelWindows {
     fun panel(id: String?): Panel? = current.value?.panels?.firstOrNull { it.id == id }
 
     /**
-     * Pause between opening the Panels anchored on the Question Bar and the far Panels anchored on them:
-     * opening a window is asynchronous, so a far Panel opened in the same burst would find no anchor and
-     * land on top of the inner Panel.
+     * Pause between waves of windows: opening a window is asynchronous, so a Panel anchored on another one
+     * opened in the same burst would find no anchor and land on top of something else.
      */
-    private const val FAR_PANEL_DELAY_MS = 700L
+    private const val WAVE_DELAY_MS = 700L
 
-    /** Replaces whatever Briefing is showing with [briefing], opening one window per open top-level Panel. */
+    /** Replaces whatever Briefing is showing with [briefing]: every visible Panel, in its Slot or column. */
     suspend fun show(briefing: Briefing, navigator: SpatialNavigator) {
         closeAll(navigator)
         current.value = briefing
-        val open = briefing.panels.filter { !it.closed && it.depth == 0 }.associateBy { it.slot }
-        val (anchoredOnPanels, anchoredOnBar) = LayoutPlanner.plan(open.keys).partition { (_, spec) -> spec.anchor is Anchor.PanelIn }
+        openWaves(briefing, LayoutPlanner.planBriefing(briefing.panels), navigator)
+    }
 
-        anchoredOnBar.forEach { (slot, spec) -> open(open.getValue(slot), spec, navigator) }
-        if (anchoredOnPanels.isEmpty()) return
-        delay(FAR_PANEL_DELAY_MS)
-        if (current.value !== briefing) return // replaced or closed meanwhile
-        anchoredOnPanels.forEach { (slot, spec) -> open(open.getValue(slot), spec, navigator) }
+    /** Updates the showing Briefing to [briefing] and opens only [newPanelIds] (Expand children). */
+    suspend fun showMore(briefing: Briefing, newPanelIds: List<String>, navigator: SpatialNavigator) {
+        current.value = briefing
+        val waves = LayoutPlanner.planBriefing(briefing.panels)
+            .map { wave -> wave.filter { (id, _) -> id in newPanelIds } }
+            .filter { it.isNotEmpty() }
+        openWaves(briefing, waves, navigator)
+    }
+
+    private suspend fun openWaves(briefing: Briefing, waves: List<List<Pair<String, PlacementSpec>>>, navigator: SpatialNavigator) {
+        val byId = briefing.panels.associateBy { it.id }
+        waves.forEachIndexed { index, wave ->
+            if (index > 0) {
+                delay(WAVE_DELAY_MS)
+                if (current.value?.id != briefing.id) return // replaced or closed meanwhile
+            }
+            wave.forEach { (id, spec) -> byId[id]?.let { open(it, spec, navigator) } }
+        }
     }
 
     private fun open(panel: Panel, spec: PlacementSpec, navigator: SpatialNavigator) {
@@ -89,7 +101,7 @@ object PanelWindows {
     /** The `placement` lambda for the Panel container. */
     fun placementFor(context: PlacementContext): Placement {
         val spec = synchronized(lock) { pending.removeFirstOrNull() } ?: return Placement.none()
-        // If a far Panel's inner anchor isn't registered yet, place it beside the Question Bar instead.
+        // If an anchor Panel isn't registered yet, place the window beside the Question Bar instead.
         val anchor = resolve(spec.anchor, context.containers)
             ?: resolve(Anchor.QuestionBar, context.containers).also {
                 Log.w("MissionControl", "Anchor ${spec.anchor} not open yet; placing beside the Question Bar")
@@ -106,8 +118,9 @@ object PanelWindows {
     private fun resolve(anchor: Anchor, containers: List<ContainerProxy>): ContainerProxy? = when (anchor) {
         Anchor.QuestionBar -> containers.firstOrNull { it.id == QUESTION_BAR_ID }
         is Anchor.PanelIn -> {
-            val tag = current.value?.panels?.firstOrNull { it.slot == anchor.slot && !it.closed }?.id
+            val tag = current.value?.panels?.firstOrNull { it.slot == anchor.slot && it.depth == 0 && !it.closed }?.id
             containers.firstOrNull { it.id == PANEL_ID && it.tag == tag }
         }
+        is Anchor.Panel -> containers.firstOrNull { it.id == PANEL_ID && it.tag == anchor.id }
     }
 }

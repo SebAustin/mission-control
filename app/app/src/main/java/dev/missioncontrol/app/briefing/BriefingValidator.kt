@@ -78,7 +78,7 @@ object BriefingValidator {
         val dto = decodeOrNull<BriefingDto>(element) ?: return BriefingValidation.NothingSurvived
         if (dto.id.isBlank() || dto.question.isBlank()) return BriefingValidation.NothingSurvived
 
-        val panels = dto.panels.take(MAX_PANELS).mapNotNull(::toPanel).distinctBy { it.id }.withUniqueTopLevelSlots()
+        val panels = dto.panels.take(MAX_PANELS).mapNotNull(::toPanel).distinctBy { it.id }.withUniqueTopLevelSlots().withValidParents()
         if (panels.isEmpty()) return BriefingValidation.NothingSurvived
 
         return BriefingValidation.Valid(
@@ -164,6 +164,24 @@ object BriefingValidator {
             else -> p.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_PUBLISHER }
         }
         return SourceItem(title, url, publisher)
+    }
+
+    /**
+     * Expand children must point at a Panel that is itself kept, exactly one level deeper; top-level Panels have
+     * no parent. Anything else is dropped, and so are its own children.
+     */
+    private fun List<Panel>.withValidParents(): List<Panel> {
+        val byId = associateBy { it.id }
+        val verdicts = mutableMapOf<String, Boolean>()
+        fun keep(panel: Panel): Boolean = verdicts.getOrPut(panel.id) {
+            val parentId = panel.parentId
+            when {
+                parentId == null -> panel.depth == 0
+                panel.depth == 0 -> false
+                else -> byId[parentId]?.let { parent -> panel.depth == parent.depth + 1 && keep(parent) } ?: false
+            }
+        }
+        return filter(::keep)
     }
 
     /** Two top-level Panels can't share a Slot (they'd open on top of each other): the later one is dropped. */

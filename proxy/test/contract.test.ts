@@ -39,6 +39,10 @@ describe("Briefing contract rules", () => {
     expect(issues("invalid-timeline-one-entry.json")).toMatch(/>=2|too small|Too small/i);
     expect(issues("invalid-timeline-out-of-order.json")).toContain("chronological order");
     expect(issues("invalid-timeline-bad-date.json")).toContain("YYYY-MM-DD");
+    expect(issues("invalid-child-too-deep.json")).toMatch(/<=2|too big|Too big/i);
+    expect(issues("invalid-child-orphan.json")).toContain("parent");
+    expect(issues("invalid-child-wrong-depth.json")).toContain("one level deeper");
+    expect(issues("invalid-thirteen-panels.json")).toMatch(/<=12|too big|Too big/i);
   });
 
   it("allows at most 6 top-level Panels", () => {

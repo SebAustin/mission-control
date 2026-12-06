@@ -22,6 +22,8 @@ import dev.missioncontrol.app.R
 import dev.missioncontrol.app.briefing.Panel
 import dev.missioncontrol.app.briefing.PanelContent
 import dev.missioncontrol.app.briefing.SourceItem
+import dev.missioncontrol.app.expand.ExpandBlocker
+import dev.missioncontrol.app.expand.ExpandRules
 import dev.missioncontrol.app.history.HistoryFormat
 import dev.missioncontrol.app.question.BriefingSession
 import dev.missioncontrol.app.spatial.PanelWindows
@@ -48,13 +50,36 @@ private fun PanelBody(panel: Panel) {
         modifier = Modifier.fillMaxSize().padding(32.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(text = panel.title, fontSize = 28.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(text = panel.title, fontSize = 28.sp, modifier = Modifier.weight(1f))
+            ExpandControl(panel)
+        }
         when (val content = panel.content) {
             is PanelContent.Summary -> Text(text = content.text, fontSize = 20.sp, lineHeight = 30.sp)
             is PanelContent.Sources -> SourcesList(content.items)
             is PanelContent.Chart -> ChartView(content)
             is PanelContent.Timeline -> TimelineView(content)
         }
+    }
+}
+
+/** Expand, or why it isn't available (too deep, Briefing full). Disabled while another request is running. */
+@Composable
+private fun ExpandControl(panel: Panel) {
+    val session by BriefingSession.active.collectAsState()
+    val state = session?.state?.collectAsState()?.value ?: return
+    val briefing = state.current ?: return
+    val blocker = ExpandRules.blocker(briefing, briefing.panels.firstOrNull { it.id == panel.id } ?: panel)
+    if (blocker != null) {
+        Text(
+            text = stringResource(if (blocker == ExpandBlocker.TOO_DEEP) R.string.expand_blocked_depth else R.string.expand_blocked_full),
+            fontSize = 14.sp,
+        )
+        return
+    }
+    val isExpanding = state.expandingPanelId == panel.id
+    Button(onClick = { session?.expand(panel.id) }, enabled = !state.isBusy) {
+        Text(text = stringResource(if (isExpanding) R.string.expand_running else R.string.expand_action))
     }
 }
 

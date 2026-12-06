@@ -6,6 +6,10 @@ import dev.missioncontrol.app.network.BriefingSource
 import dev.missioncontrol.app.panel.SystemPanel
 import dev.missioncontrol.app.panel.SystemPanels
 import android.util.Log
+import dev.missioncontrol.app.briefing.FailureReason
+import dev.missioncontrol.app.expand.ExpandOutcome
+import dev.missioncontrol.app.expand.ExpandRules
+import dev.missioncontrol.app.expand.PanelExpander
 import dev.missioncontrol.app.history.BriefingStore
 import dev.missioncontrol.app.history.BriefingSummary
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,6 +27,8 @@ import kotlinx.coroutines.launch
 interface BriefingDisplay {
     suspend fun showBriefing(briefing: Briefing)
     fun showSystem(panel: SystemPanel)
+    /** The showing Briefing grew to [briefing]; open only [newPanelIds]. */
+    suspend fun showMore(briefing: Briefing, newPanelIds: List<String>)
 }
 
 /**
@@ -31,6 +37,7 @@ interface BriefingDisplay {
  */
 class BriefingSession(
     private val source: BriefingSource,
+    private val expander: PanelExpander,
     private val display: BriefingDisplay,
     private val store: BriefingStore,
     private val scope: CoroutineScope,
@@ -40,22 +47,30 @@ class BriefingSession(
         val isAsking: Boolean = false,
         val lastQuestion: String? = null,
         val history: List<BriefingSummary> = emptyList(),
-    )
+        /** The Briefing on screen, if any (not while a System Panel replaces it). */
+        val current: Briefing? = null,
+        /** The Panel whose Expand is in flight. */
+        val expandingPanelId: String? = null,
+        /** Why the last Expand failed; shown as one line on the Question Bar. */
+        val notice: FailureReason? = null,
+    ) {
+        val isBusy: Boolean get() = isAsking || expandingPanelId != null
+    }
 
     private val mutableState = MutableStateFlow(State())
     val state: StateFlow<State> = mutableState.asStateFlow()
 
     fun ask(question: String) {
-        if (mutableState.value.isAsking) return
-        mutableState.update { it.copy(isAsking = true, lastQuestion = question) }
+        if (mutableState.value.isBusy) return
+        mutableState.update { it.copy(isAsking = true, lastQuestion = question, notice = null) }
         scope.launch {
             try {
                 when (val outcome = source.ask(question)) {
                     is BriefingOutcome.Ready -> {
                         save(outcome.briefing)
-                        display.showBriefing(outcome.briefing)
+                        present(outcome.briefing)
                     }
-                    is BriefingOutcome.Failed -> display.showSystem(SystemPanels.forFailure(outcome.reason))
+                    is BriefingOutcome.Failed -> showSystem(SystemPanels.forFailure(outcome.reason))
                 }
             } finally {
                 mutableState.update { it.copy(isAsking = false) }
@@ -68,19 +83,57 @@ class BriefingSession(
         mutableState.value.lastQuestion?.let(::ask)
     }
 
+    /**
+     * Expands one Panel of the Briefing on screen: its children join the Briefing (saved to History) and open in
+     * its column. A Panel that's too deep, a full Briefing, or a busy session sends nothing. A failure leaves the
+     * scene as it is and sets [State.notice].
+     */
+    fun expand(panelId: String) {
+        val state = mutableState.value
+        val current = state.current ?: return
+        val panel = current.panels.firstOrNull { it.id == panelId } ?: return
+        if (state.isBusy || ExpandRules.blocker(current, panel) != null) return
+        mutableState.update { it.copy(expandingPanelId = panelId, notice = null) }
+        scope.launch {
+            try {
+                when (val outcome = expander.expand(ExpandRules.request(current, panel), current)) {
+                    is ExpandOutcome.Ready -> {
+                        save(outcome.briefing)
+                        mutableState.update { it.copy(current = outcome.briefing) }
+                        display.showMore(outcome.briefing, outcome.newPanelIds)
+                    }
+                    is ExpandOutcome.Failed -> mutableState.update { it.copy(notice = outcome.reason) }
+                }
+            } finally {
+                mutableState.update { it.copy(expandingPanelId = null) }
+            }
+        }
+    }
+
     /** Replaces the scene with the History Panel, listing saved Briefings newest first. */
     fun showHistory() {
         scope.launch {
             refreshHistory()
-            display.showSystem(SystemPanel.History)
+            showSystem(SystemPanel.History)
         }
+    }
+
+    private suspend fun present(briefing: Briefing) {
+        mutableState.update { it.copy(current = briefing) }
+        display.showBriefing(briefing)
+    }
+
+    private fun showSystem(panel: SystemPanel) {
+        mutableState.update { it.copy(current = null) }
+        display.showSystem(panel)
     }
 
     /** Reopens a saved Briefing in its Slots, without the network. Closed Panels stay closed. */
     fun openSaved(id: String) {
         scope.launch {
             val briefing = withContext(io) { store.load(id) } ?: return@launch refreshHistory()
-            display.showBriefing(briefing)
+            mutableState.update { it.copy(notice = null) }
+            present(briefing)
         }
     }
 

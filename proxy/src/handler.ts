@@ -3,7 +3,6 @@ import {
   BriefingSchema,
   type Briefing,
   type ChartContent,
-  type ErrorCode,
   type Slot,
   type SourceItem,
   type TimelineContent,
@@ -11,6 +10,7 @@ import {
 import { UpstreamError } from "./errors.js";
 import type { RateLimiter } from "./rateLimit.js";
 import { assignSlots } from "./slots.js";
+import { RATE_LIMITED_MESSAGE, fail, json, readBody } from "./http.js";
 
 /** Largest request body accepted; a valid request is well under 1 KB. */
 export const MAX_BODY_BYTES = 8 * 1024;
@@ -36,34 +36,6 @@ export interface HandlerDeps {
   now: () => Date;
   rateLimiter: RateLimiter;
 }
-
-const json = (status: number, body: unknown): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
-
-const fail = (status: number, code: ErrorCode, message: string): Response =>
-  json(status, { ok: false, error: { code, message } });
-
-type BodyResult = { kind: "ok"; value: unknown } | { kind: "too_large" } | { kind: "malformed" };
-
-/** Reads at most MAX_BODY_BYTES (checked on the bytes, not a client-supplied Content-Length), then parses JSON. */
-const readBody = async (request: Request): Promise<BodyResult> => {
-  let text: string;
-  try {
-    const bytes = new Uint8Array(await request.arrayBuffer());
-    if (bytes.byteLength > MAX_BODY_BYTES) return { kind: "too_large" };
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return { kind: "malformed" };
-  }
-  try {
-    return { kind: "ok", value: JSON.parse(text) };
-  } catch {
-    return { kind: "malformed" };
-  }
-};
 
 const INVALID_MESSAGE = "Send a JSON body with a 1–500 character question and a UUID installId.";
 
@@ -96,7 +68,7 @@ export async function handleBriefingRequest(request: Request, deps: HandlerDeps)
     return fail(405, "invalid_request", "Use POST.");
   }
 
-  const body = await readBody(request);
+  const body = await readBody(request, MAX_BODY_BYTES);
   if (body.kind === "too_large") {
     return fail(413, "invalid_request", "The request is too large.");
   }
@@ -108,7 +80,7 @@ export async function handleBriefingRequest(request: Request, deps: HandlerDeps)
   // Counted after validation (bad requests are free) and before Claude is called (refusals cost nothing).
   const rate = await deps.rateLimiter.consume(parsed.data.installId);
   if (!rate.allowed) {
-    return fail(429, "rate_limited", "You've used today's Briefings. Come back tomorrow, or open History or a Sample Briefing.");
+    return fail(429, "rate_limited", RATE_LIMITED_MESSAGE);
   }
 
   try {

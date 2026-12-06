@@ -40,7 +40,7 @@ object ProxyResponse {
         }
     }
 
-    private fun reasonFor(root: JsonObject): FailureReason {
+    internal fun reasonFor(root: JsonObject): FailureReason {
         val code = (root["error"] as? JsonObject)?.get("code")?.jsonPrimitive?.contentOrNull
         return when (code) {
             "rate_limited" -> FailureReason.RATE_LIMITED

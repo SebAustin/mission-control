@@ -26,5 +26,13 @@
     <string name="error_not_configured_body">This build doesn\'t know where the Briefing service is. Rebuild it with missionControl.proxyUrl set.</string>
     <string name="error_retry">Retry</string>
     <string name="error_retrying">Retrying…</string>
+    <string name="expand_action">Expand</string>
+    <string name="expand_running">Expanding…</string>
+    <string name="expand_blocked_depth">Deepest level</string>
+    <string name="expand_blocked_full">Briefing full (12 Panels)</string>
+    <string name="status_expanding">Expanding that Panel…</string>
+    <string name="expand_failed">Couldn\'t expand that Panel. Try again.</string>
+    <string name="expand_failed_network">Couldn\'t expand that Panel: no connection.</string>
+    <string name="expand_failed_rate_limited">Couldn\'t expand that Panel: today\'s 20 Briefings are used up.</string>
     <string name="panel_unavailable">This Panel is no longer available.</string>
 </resources>

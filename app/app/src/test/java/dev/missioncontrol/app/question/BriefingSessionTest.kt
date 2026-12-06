@@ -6,6 +6,9 @@ import dev.missioncontrol.app.briefing.FailureReason
 import dev.missioncontrol.app.briefing.Panel
 import dev.missioncontrol.app.briefing.PanelContent
 import dev.missioncontrol.app.briefing.Slot
+import dev.missioncontrol.app.expand.ExpandOutcome
+import dev.missioncontrol.app.expand.ExpandRequest
+import dev.missioncontrol.app.expand.PanelExpander
 import dev.missioncontrol.app.history.BriefingStore
 import dev.missioncontrol.app.history.BriefingSummary
 import dev.missioncontrol.app.network.BriefingSource
@@ -35,6 +38,7 @@ class BriefingSessionTest {
         val shown = mutableListOf<Any>()
         override suspend fun showBriefing(briefing: Briefing) { shown += briefing }
         override fun showSystem(panel: SystemPanel) { shown += panel }
+        override suspend fun showMore(briefing: Briefing, newPanelIds: List<String>) { shown.add(newPanelIds) }
     }
 
     private class ScriptedSource(vararg outcomes: BriefingOutcome) : BriefingSource {
@@ -52,8 +56,19 @@ class BriefingSessionTest {
         override fun delete(id: String) { saved.remove(id) }
     }
 
-    private fun TestScope.session(source: BriefingSource, display: BriefingDisplay, store: BriefingStore = MemoryStore()) =
-        BriefingSession(source, display, store, this, StandardTestDispatcher(testScheduler))
+    private val child = Panel("c1", "Deeper", Slot.CENTER, "p1", 1, false, PanelContent.Summary("More"))
+
+    private class FakeExpander(private val outcome: (ExpandRequest, Briefing) -> ExpandOutcome) : PanelExpander {
+        val requests = mutableListOf<ExpandRequest>()
+        override suspend fun expand(request: ExpandRequest, current: Briefing): ExpandOutcome = outcome(request, current).also { requests += request }
+    }
+
+    private fun TestScope.session(
+        source: BriefingSource,
+        display: BriefingDisplay,
+        store: BriefingStore = MemoryStore(),
+        expander: PanelExpander = FakeExpander { _, _ -> ExpandOutcome.Failed(FailureReason.UPSTREAM) },
+    ) = BriefingSession(source, expander, display, store, this, StandardTestDispatcher(testScheduler))
 
     @Test
     fun `a ready Briefing is shown and the session stops asking`() = runTest {
@@ -175,5 +190,54 @@ class BriefingSessionTest {
 
         assertEquals(listOf("keep"), store.saved.keys.toList())
         assertEquals(listOf("keep"), session.state.value.history.map { it.id })
+    }
+
+    @Test
+    fun `Expand merges the children, saves the Briefing and opens only the new Panels`() = runTest {
+        val store = MemoryStore()
+        val display = FakeDisplay()
+        val expander = FakeExpander { _, current -> ExpandOutcome.Ready(current.copy(panels = current.panels + child), listOf("c1")) }
+        val session = session(ScriptedSource(BriefingOutcome.Ready(briefing)), display, store, expander)
+        session.ask("Q?")
+        advanceUntilIdle()
+
+        session.expand("p1")
+        assertEquals("p1", session.state.value.expandingPanelId)
+        advanceUntilIdle()
+
+        assertEquals("p1", expander.requests.single().parent.id)
+        assertEquals(listOf<Any>(briefing, listOf("c1")), display.shown)
+        assertEquals(listOf("p1", "c1"), store.saved.getValue("b1").panels.map { it.id })
+        assertEquals(listOf("p1", "c1"), session.state.value.current?.panels?.map { it.id })
+        assertEquals(null, session.state.value.expandingPanelId)
+    }
+
+    @Test
+    fun `a failed Expand keeps the scene and leaves a notice on the Question Bar`() = runTest {
+        val display = FakeDisplay()
+        val session = session(ScriptedSource(BriefingOutcome.Ready(briefing)), display, expander = FakeExpander { _, _ -> ExpandOutcome.Failed(FailureReason.NETWORK) })
+        session.ask("Q?")
+        advanceUntilIdle()
+
+        session.expand("p1")
+        advanceUntilIdle()
+
+        assertEquals(listOf<Any>(briefing), display.shown)
+        assertEquals(FailureReason.NETWORK, session.state.value.notice)
+        assertEquals(briefing, session.state.value.current)
+    }
+
+    @Test
+    fun `a Panel that can't be expanded sends no request`() = runTest {
+        val deep = briefing.copy(panels = listOf(briefing.panels[0], child, Panel("g1", "G", Slot.CENTER, "c1", 2, false, PanelContent.Summary("g"))))
+        val expander = FakeExpander { _, _ -> ExpandOutcome.Failed(FailureReason.UPSTREAM) }
+        val session = session(ScriptedSource(BriefingOutcome.Ready(deep)), FakeDisplay(), expander = expander)
+        session.ask("Q?")
+        advanceUntilIdle()
+
+        session.expand("g1")
+        advanceUntilIdle()
+
+        assertTrue(expander.requests.isEmpty())
     }
 }
