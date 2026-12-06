@@ -1,17 +1,24 @@
-import { BriefingRequestSchema, BriefingSchema, type Briefing, type ErrorCode } from "./contract.js";
+import { BriefingRequestSchema, BriefingSchema, type Briefing, type ErrorCode, type Slot, type SourceItem } from "./contract.js";
 import { UpstreamError } from "./errors.js";
 import type { RateLimiter } from "./rateLimit.js";
+import { assignSlots } from "./slots.js";
 
 /** Largest request body accepted; a valid request is well under 1 KB. */
 export const MAX_BODY_BYTES = 8 * 1024;
 
-export interface SummaryDraft {
+/** One top-level Panel as the generator proposes it; ids, depth and final Slots are decided here. */
+export interface PanelDraft {
+  slot: Slot;
   title: string;
-  text: string;
+  content: { type: "summary"; text: string } | { type: "sources"; items: SourceItem[] };
+}
+
+export interface BriefingDraft {
+  panels: PanelDraft[];
 }
 
 export interface HandlerDeps {
-  generateSummary: (question: string) => Promise<SummaryDraft>;
+  generateBriefing: (question: string) => Promise<BriefingDraft>;
   newId: () => string;
   now: () => Date;
   rateLimiter: RateLimiter;
@@ -47,26 +54,29 @@ const readBody = async (request: Request): Promise<BodyResult> => {
 
 const INVALID_MESSAGE = "Send a JSON body with a 1–500 character question and a UUID installId.";
 
-/** Builds the Briefing around the model's draft; ids, Slot and timestamps are decided here, not by the model. */
-const buildBriefing = (question: string, draft: SummaryDraft, deps: HandlerDeps): Briefing =>
-  BriefingSchema.parse({
+/**
+ * Builds the Briefing around the model's draft: ids, Slots (no two top-level Panels share one) and timestamps
+ * are decided here, not by the model. Throws if the result still breaks the contract.
+ */
+const buildBriefing = (question: string, draft: BriefingDraft, deps: HandlerDeps): Briefing => {
+  const slots = assignSlots(draft.panels.map((p) => p.slot));
+  return BriefingSchema.parse({
     id: deps.newId(),
     question,
     createdAt: deps.now().toISOString(),
     isSample: false,
-    panels: [
-      {
-        id: deps.newId(),
-        type: "summary",
-        title: draft.title,
-        slot: "center",
-        parentId: null,
-        depth: 0,
-        closed: false,
-        content: { text: draft.text },
-      },
-    ],
+    panels: draft.panels.map((panel, i) => ({
+      id: deps.newId(),
+      type: panel.content.type,
+      title: panel.title,
+      slot: slots[i],
+      parentId: null,
+      depth: 0,
+      closed: false,
+      content: panel.content.type === "summary" ? { text: panel.content.text } : { items: panel.content.items },
+    })),
   });
+};
 
 export async function handleBriefingRequest(request: Request, deps: HandlerDeps): Promise<Response> {
   if (request.method !== "POST") {
@@ -89,7 +99,7 @@ export async function handleBriefingRequest(request: Request, deps: HandlerDeps)
   }
 
   try {
-    const draft = await deps.generateSummary(parsed.data.question);
+    const draft = await deps.generateBriefing(parsed.data.question);
     return json(200, { ok: true, data: { briefing: buildBriefing(parsed.data.question, draft, deps) } });
   } catch (error) {
     const reason = error instanceof UpstreamError ? error.reason : "unexpected";

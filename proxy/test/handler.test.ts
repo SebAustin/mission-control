@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handleBriefingRequest, type HandlerDeps } from "../src/handler.js";
+import { handleBriefingRequest, type BriefingDraft, type HandlerDeps } from "../src/handler.js";
 import { BriefingSchema } from "../src/contract.js";
 import { UpstreamError } from "../src/errors.js";
 import { createRateLimiter } from "../src/rateLimit.js";
@@ -7,8 +7,17 @@ import { memoryStore } from "./support/memoryStore.js";
 
 const INSTALL_ID = "3f6c1a52-9a0e-4c1e-8f3c-2b8f9c1d7e41";
 
+const SOURCE = { title: "NASA", url: "https://www.nasa.gov/a", publisher: "nasa.gov" };
+
+const draftFor = (question: string, slots: Array<"center" | "left" | "right"> = ["center", "right"]): BriefingDraft => ({
+  panels: [
+    { slot: slots[0]!, title: `About: ${question.slice(0, 20)}`, content: { type: "summary", text: "A short answer." } },
+    { slot: slots[1]!, title: "Sources", content: { type: "sources", items: [SOURCE] } },
+  ],
+});
+
 const fakeDeps = (overrides: Partial<HandlerDeps> = {}): HandlerDeps => ({
-  generateSummary: async (question) => ({ title: `About: ${question.slice(0, 20)}`, text: "A short answer." }),
+  generateBriefing: async (question) => draftFor(question),
   newId: (() => {
     let n = 0;
     return () => `id-${++n}`;
@@ -28,7 +37,7 @@ const post = (body: unknown): Request =>
 const readJson = async (res: Response) => (await res.json()) as Record<string, any>;
 
 describe("POST /api/briefing", () => {
-  it("returns a valid Briefing with one Summary Panel in the center Slot", async () => {
+  it("returns a valid Briefing built from the generator's Panels", async () => {
     const res = await handleBriefingRequest(post({ question: "  How do rockets land?  ", installId: INSTALL_ID }), fakeDeps());
     expect(res.status).toBe(200);
     const body = await readJson(res);
@@ -37,9 +46,22 @@ describe("POST /api/briefing", () => {
     expect(briefing.question).toBe("How do rockets land?");
     expect(briefing.isSample).toBe(false);
     expect(briefing.createdAt).toBe("2026-12-05T20:00:00.000Z");
-    expect(briefing.panels).toHaveLength(1);
-    expect(briefing.panels[0]).toMatchObject({ type: "summary", slot: "center", depth: 0, parentId: null, closed: false });
-    expect(briefing.panels[0]?.content).toEqual({ text: "A short answer." });
+    expect(briefing.panels.map((p) => [p.type, p.slot])).toEqual([["summary", "center"], ["sources", "right"]]);
+    expect(briefing.panels.every((p) => p.depth === 0 && p.parentId === null && !p.closed)).toBe(true);
+    expect(briefing.panels[1]?.content).toEqual({ items: [SOURCE] });
+  });
+
+  it("gives every top-level Panel its own Slot even if the model repeats one", async () => {
+    const deps = fakeDeps({ generateBriefing: async (q) => draftFor(q, ["center", "center"]) });
+    const body = await readJson(await handleBriefingRequest(post({ question: "Hi?", installId: INSTALL_ID }), deps));
+    expect(body.data.briefing.panels.map((p: { slot: string }) => p.slot)).toEqual(["center", "left"]);
+  });
+
+  it("maps a draft that breaks the contract to upstream_error", async () => {
+    const deps = fakeDeps({ generateBriefing: async () => ({ panels: [{ slot: "center", title: "Only one", content: { type: "summary", text: "x" } }] }) });
+    const res = await handleBriefingRequest(post({ question: "Hi?", installId: INSTALL_ID }), deps);
+    expect(res.status).toBe(502);
+    expect((await readJson(res)).error.code).toBe("upstream_error");
   });
 
   it.each([
@@ -67,7 +89,7 @@ describe("POST /api/briefing", () => {
 
   it("maps generator failures to upstream_error without leaking details", async () => {
     const deps = fakeDeps({
-      generateSummary: async () => {
+      generateBriefing: async () => {
         throw new UpstreamError("refusal", "model declined: secret internal detail");
       },
     });
@@ -79,7 +101,7 @@ describe("POST /api/briefing", () => {
   });
 
   it("maps unexpected exceptions to upstream_error", async () => {
-    const deps = fakeDeps({ generateSummary: async () => Promise.reject(new Error("boom")) });
+    const deps = fakeDeps({ generateBriefing: async () => Promise.reject(new Error("boom")) });
     const res = await handleBriefingRequest(post({ question: "Hi?", installId: INSTALL_ID }), deps);
     expect(res.status).toBe(502);
     expect((await readJson(res)).error.code).toBe("upstream_error");
@@ -93,9 +115,9 @@ describe("POST /api/briefing", () => {
       const deps = fakeDeps({
         now,
         rateLimiter: createRateLimiter(memoryStore().store, { now }),
-        generateSummary: async () => {
+        generateBriefing: async (q) => {
           calls++;
-          return { title: "T", text: "A short answer." };
+          return draftFor(q);
         },
       });
       return { deps, calls: () => calls };

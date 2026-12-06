@@ -17,6 +17,7 @@ import com.pico.spatial.ui.design.Text
 import dev.missioncontrol.app.R
 import dev.missioncontrol.app.briefing.Panel
 import dev.missioncontrol.app.briefing.PanelContent
+import dev.missioncontrol.app.briefing.SourceItem
 import dev.missioncontrol.app.spatial.PanelWindows
 
 /** Content of one Panel window. [panelId] comes from the window's open() bundle. */
@@ -44,6 +45,7 @@ private fun PanelBody(panel: Panel) {
         Text(text = panel.title, fontSize = 28.sp)
         when (val content = panel.content) {
             is PanelContent.Summary -> Text(text = content.text, fontSize = 20.sp, lineHeight = 30.sp)
+            is PanelContent.Sources -> SourcesList(content.items)
         }
     }
 }
@@ -61,5 +63,18 @@ private fun SystemPanelWindow() {
     ) {
         Text(text = stringResource(shown.title), fontSize = 28.sp)
         Text(text = stringResource(shown.body), fontSize = 20.sp, lineHeight = 30.sp)
+    }
+}
+
+/** Numbered list of the pages the Briefing drew on: title, then the site it came from. Not clickable (no browser in the scene). */
+@Composable
+private fun SourcesList(items: List<SourceItem>) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        items.forEachIndexed { index, item ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(text = "${index + 1}. ${item.title}", fontSize = 18.sp, lineHeight = 24.sp)
+                Text(text = item.publisher ?: item.url, fontSize = 14.sp, lineHeight = 18.sp)
+            }
+        }
     }
 }

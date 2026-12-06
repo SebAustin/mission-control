@@ -1,44 +1,184 @@
 import { describe, expect, it } from "vitest";
-import { createSummaryGenerator, type ParseClient } from "../src/claude.js";
+import { createBriefingGenerator, MAX_SEARCHES, type BriefingClient } from "../src/claude.js";
 import { UpstreamError } from "../src/errors.js";
 
-type Reply = { stop_reason: string; parsed_output: unknown };
+type Params = Record<string, any>;
+type CreateReply = { stop_reason: string; content: unknown[] };
+type ParseReply = { stop_reason: string; parsed_output: unknown };
 
-const fakeClient = (reply: Reply, seen: { params?: Record<string, unknown> } = {}): ParseClient => ({
-  beta: {
-    messages: {
-      parse: (async (params: Record<string, unknown>) => {
-        seen.params = params;
-        return reply;
-      }) as unknown as ParseClient["beta"]["messages"]["parse"],
+/** A fake client that replays scripted replies and records every request. */
+const scripted = (creates: CreateReply[], parse: ParseReply) => {
+  const createCalls: Params[] = [];
+  const parseCalls: Params[] = [];
+  const client = {
+    beta: {
+      messages: {
+        create: async (params: Params) => {
+          createCalls.push(structuredClone(params));
+          const next = creates.shift();
+          if (!next) throw new Error("unexpected extra create() call");
+          return next;
+        },
+        parse: async (params: Params) => (parseCalls.push(params), parse),
+      },
     },
-  },
+  } as unknown as BriefingClient;
+  return { client, createCalls, parseCalls };
+};
+
+const cite = (url: string, title: string) => ({ type: "web_search_result_location", url, title, cited_text: "…", encrypted_index: "x" });
+const text = (t: string, citations: unknown[] | null = null) => ({ type: "text", text: t, citations });
+const searchResults = (...results: Array<[string, string]>) => ({
+  type: "web_search_tool_result",
+  tool_use_id: "s1",
+  content: results.map(([url, title]) => ({ type: "web_search_result", url, title, page_age: null, encrypted_content: "x" })),
 });
 
-describe("Claude Summary generator", () => {
-  it("returns the parsed title and text", async () => {
-    const seen: { params?: Record<string, unknown> } = {};
-    const generate = createSummaryGenerator(
-      fakeClient({ stop_reason: "end_turn", parsed_output: { title: "Landing", text: "They relight engines." } }, seen),
-      { model: "claude-opus-5-5", effort: "low" },
-    );
-    await expect(generate("How do rockets land?")).resolves.toEqual({ title: "Landing", text: "They relight engines." });
-    expect(seen.params).toMatchObject({
+const researched: CreateReply = {
+  stop_reason: "end_turn",
+  content: [
+    { type: "server_tool_use", id: "s1", name: "web_search", input: { query: "reusable rocket landing" } },
+    searchResults(["https://www.nasa.gov/a", "NASA A"], ["https://example.org/b", "Example B"]),
+    text("Boosters relight their engines. ", [cite("https://www.nasa.gov/a", "NASA A")]),
+    text("They land on legs.", [cite("https://example.org/b", "Example B"), cite("https://www.nasa.gov/a", "NASA A")]),
+  ],
+};
+
+const shaped: ParseReply = {
+  stop_reason: "end_turn",
+  parsed_output: {
+    summaries: [
+      { slot: "center", title: "Landing on the engines", text: "Boosters relight their engines and land on legs." },
+      { slot: "left", title: "Why it matters", text: "Reuse cuts launch costs." },
+    ],
+    sources: { slot: "right", title: "Where this comes from" },
+  },
+};
+
+const config = { model: "claude-opus-5-5", effort: "low" as const };
+
+describe("Briefing generator: step 1, research with web search", () => {
+  it("searches the web with a capped tool and the server-side fallback", async () => {
+    const { client, createCalls } = scripted([researched], shaped);
+    await createBriefingGenerator(client, config)("How do rockets land?");
+
+    expect(createCalls).toHaveLength(1);
+    expect(createCalls[0]!).toMatchObject({
       model: "claude-opus-5-5",
-      fallbacks: "default",
       betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
       output_config: { effort: "low" },
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: MAX_SEARCHES }],
     });
-    expect(JSON.stringify(seen.params?.messages)).toContain("How do rockets land?");
+    expect(createCalls[0]!.output_config.format).toBeUndefined(); // citations and structured output can't share a request
+    expect(JSON.stringify(createCalls[0]!.messages)).toContain("How do rockets land?");
+  });
+
+  it("resumes a paused turn by sending the assistant content back", async () => {
+    const paused: CreateReply = { stop_reason: "pause_turn", content: [{ type: "server_tool_use", id: "s1", name: "web_search", input: {} }] };
+    const { client, createCalls } = scripted([paused, researched], shaped);
+    await createBriefingGenerator(client, config)("Q?");
+
+    expect(createCalls).toHaveLength(2);
+    expect(createCalls[1]!.messages).toEqual([
+      createCalls[0]!.messages[0],
+      { role: "assistant", content: paused.content },
+    ]);
+  });
+
+  it("gives up as truncated when the turn keeps pausing", async () => {
+    const paused: CreateReply = { stop_reason: "pause_turn", content: [] };
+    const { client } = scripted(Array.from({ length: 10 }, () => paused), shaped);
+    await expect(createBriefingGenerator(client, config)("Q?")).rejects.toMatchObject({ reason: "truncated" });
+  });
+
+  it.each([
+    ["refusal", "refusal"],
+    ["max_tokens", "truncated"],
+  ])("maps a research stop_reason of %s to UpstreamError(%s)", async (stop, reason) => {
+    const { client } = scripted([{ stop_reason: stop, content: [] }], shaped);
+    const failure = createBriefingGenerator(client, config)("Q?");
+    await expect(failure).rejects.toBeInstanceOf(UpstreamError);
+    await expect(failure).rejects.toMatchObject({ reason });
+  });
+});
+
+describe("Briefing generator: step 2, shape into Panels", () => {
+  it("passes the research notes and numbered source titles to a structured-output request", async () => {
+    const { client, parseCalls } = scripted([researched], shaped);
+    await createBriefingGenerator(client, config)("How do rockets land?");
+
+    const prompt = JSON.stringify(parseCalls[0]!.messages);
+    expect(prompt).toContain("Boosters relight their engines. They land on legs.");
+    expect(prompt).toContain("[1] NASA A");
+    expect(prompt).toContain("[2] Example B");
+    expect(parseCalls[0]!).toMatchObject({ fallbacks: "default", output_config: { effort: "low" } });
+    expect(parseCalls[0]!.output_config.format).toBeDefined();
+    expect(parseCalls[0]!.tools).toBeUndefined();
+  });
+
+  it("returns Summary Panels plus a Sources Panel built from the citations, never from model-written URLs", async () => {
+    const { client } = scripted([researched], shaped);
+    const draft = await createBriefingGenerator(client, config)("Q?");
+
+    expect(draft.panels).toEqual([
+      { slot: "center", title: "Landing on the engines", content: { type: "summary", text: "Boosters relight their engines and land on legs." } },
+      { slot: "left", title: "Why it matters", content: { type: "summary", text: "Reuse cuts launch costs." } },
+      {
+        slot: "right",
+        title: "Where this comes from",
+        content: {
+          type: "sources",
+          items: [
+            { title: "NASA A", url: "https://www.nasa.gov/a", publisher: "nasa.gov" },
+            { title: "Example B", url: "https://example.org/b", publisher: "example.org" },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("falls back to the search results when the notes carry no citations", async () => {
+    const uncited: CreateReply = { stop_reason: "end_turn", content: [searchResults(["https://example.org/b", "Example B"]), text("Notes.")] };
+    const { client } = scripted([uncited], shaped);
+    const draft = await createBriefingGenerator(client, config)("Q?");
+
+    expect(draft.panels.at(-1)?.content).toEqual({
+      type: "sources",
+      items: [{ title: "Example B", url: "https://example.org/b", publisher: "example.org" }],
+    });
+  });
+
+  it("fails as unsourced when the research found nothing to cite", async () => {
+    const { client } = scripted([{ stop_reason: "end_turn", content: [text("Notes.")] }], shaped);
+    await expect(createBriefingGenerator(client, config)("Q?")).rejects.toMatchObject({ reason: "unsourced" });
+  });
+
+  it("ignores a web search error result instead of crashing", async () => {
+    const errored: CreateReply = {
+      stop_reason: "end_turn",
+      content: [
+        { type: "web_search_tool_result", tool_use_id: "s1", content: { type: "web_search_tool_result_error", error_code: "max_uses_exceeded" } },
+        text("Notes.", [cite("https://example.org/b", "Example B")]),
+      ],
+    };
+    const { client } = scripted([errored], shaped);
+    await expect(createBriefingGenerator(client, config)("Q?")).resolves.toBeDefined();
+  });
+
+  it("keeps at most 5 Summary Panels so the Briefing has at most 6 top-level Panels", async () => {
+    const many = { ...shaped, parsed_output: { ...(shaped.parsed_output as object), summaries: Array.from({ length: 7 }, (_, i) => ({ slot: "center", title: `T${i}`, text: "x" })) } };
+    const { client } = scripted([researched], many);
+    const draft = await createBriefingGenerator(client, config)("Q?");
+    expect(draft.panels).toHaveLength(6);
   });
 
   it.each([
     ["refusal", { stop_reason: "refusal", parsed_output: null }],
     ["truncated", { stop_reason: "max_tokens", parsed_output: null }],
     ["unparseable", { stop_reason: "end_turn", parsed_output: null }],
-  ])("throws UpstreamError(%s)", async (reason, reply) => {
-    const generate = createSummaryGenerator(fakeClient(reply), { model: "m", effort: "low" });
-    await expect(generate("Q?")).rejects.toMatchObject({ name: "UpstreamError", reason });
-    await expect(generate("Q?")).rejects.toBeInstanceOf(UpstreamError);
+  ])("maps a failed shaping step to UpstreamError(%s)", async (reason, reply) => {
+    const { client } = scripted([researched], reply);
+    await expect(createBriefingGenerator(client, config)("Q?")).rejects.toMatchObject({ name: "UpstreamError", reason });
   });
 });

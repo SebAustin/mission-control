@@ -24,14 +24,14 @@ Every file in `fixtures/` is loaded by **both** test suites, so a change to the 
 | `question` | string | the normalized Question |
 | `createdAt` | string | ISO-8601 instant |
 | `isSample` | boolean | true only for bundled Sample Briefings |
-| `panels` | Panel[] | 1–12 |
+| `panels` | Panel[] | 1–12 in total; **2–6 top-level** (`depth` 0), each top-level Panel in a different Slot; ids unique |
 
 ## Panel
 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | non-blank, unique in the Briefing |
-| `type` | `"summary"` | more Panel Types arrive in tickets 05–07 |
+| `type` | `"summary" \| "sources"` | Chart and Timeline arrive in tickets 06–07 |
 | `title` | string | 1–120 chars |
 | `slot` | `"center" \| "left" \| "right" \| "farLeft" \| "farRight" \| "below"` | Slot → Placement mapping is in the spec |
 | `parentId` | string \| null | null for top-level Panels |
@@ -42,3 +42,14 @@ Every file in `fixtures/` is loaded by **both** test suites, so a change to the 
 ### Content by Panel Type
 
 - `summary`: `{ "text": string }`, 1–4000 chars, plain text (no markdown).
+- `sources`: `{ "items": [{ "title": string, "url": string, "publisher": string | null }] }`, 1–12 items.
+  `title` 1–200 chars; `url` must be `http(s)`; `publisher` is the site's host name (≤80 chars) or null.
+  The proxy builds this list from the citations of the research step, so the model never writes a URL.
+
+## Where the rules are enforced
+
+The proxy's zod schema rejects a whole Briefing that breaks any rule above (it never sends one).
+The app is more forgiving, because a Briefing may also come from History or a Sample: it drops each invalid
+Panel (and any later top-level Panel in a Slot that's already taken) and keeps the rest, failing only if
+nothing survives. The fixtures named `invalid-*` are rejected by the proxy; the Kotlin tests check which
+Panels the app keeps from each.

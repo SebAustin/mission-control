@@ -4,6 +4,8 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -25,6 +27,11 @@ object BriefingValidator {
     private const val MAX_SUMMARY = 4000
     private const val MAX_PANELS = 12
     private const val MAX_DEPTH = 2
+    private const val MAX_SOURCES = 12
+    private const val MAX_SOURCE_TITLE = 200
+    private const val MAX_URL = 2000
+    private const val MAX_PUBLISHER = 80
+    private val WEB_URL = Regex("^https?://[^\\s]+$", RegexOption.IGNORE_CASE)
 
     internal val json = Json { ignoreUnknownKeys = true }
 
@@ -62,7 +69,7 @@ object BriefingValidator {
         val dto = decodeOrNull<BriefingDto>(element) ?: return BriefingValidation.NothingSurvived
         if (dto.id.isBlank() || dto.question.isBlank()) return BriefingValidation.NothingSurvived
 
-        val panels = dto.panels.take(MAX_PANELS).mapNotNull(::toPanel).distinctBy { it.id }
+        val panels = dto.panels.take(MAX_PANELS).mapNotNull(::toPanel).distinctBy { it.id }.withUniqueTopLevelSlots()
         if (panels.isEmpty()) return BriefingValidation.NothingSurvived
 
         return BriefingValidation.Valid(
@@ -92,7 +99,34 @@ object BriefingValidator {
             ?.trim()
             ?.takeIf { it.isNotEmpty() && it.length <= MAX_SUMMARY }
             ?.let(PanelContent::Summary)
+        "sources" -> toSources(content["items"])
         else -> null
+    }
+
+    /** A Sources Panel is valid only if every item is: the proxy builds them from real citations. */
+    private fun toSources(element: JsonElement?): PanelContent.Sources? {
+        val items = (element as? JsonArray)?.takeIf { it.size in 1..MAX_SOURCES } ?: return null
+        val parsed = items.map { toSourceItem(it) ?: return null }
+        return PanelContent.Sources(parsed)
+    }
+
+    private fun toSourceItem(element: JsonElement): SourceItem? {
+        val item = element as? JsonObject ?: return null
+        val title = item["title"]?.jsonPrimitive?.contentOrNull?.trim()
+            ?.takeIf { it.isNotEmpty() && it.length <= MAX_SOURCE_TITLE } ?: return null
+        val url = item["url"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.length <= MAX_URL && WEB_URL.matches(it) } ?: return null
+        val publisher = when (val p = item["publisher"]) {
+            null, JsonNull -> null
+            else -> p.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_PUBLISHER }
+        }
+        return SourceItem(title, url, publisher)
+    }
+
+    /** Two top-level Panels can't share a Slot (they'd open on top of each other): the later one is dropped. */
+    private fun List<Panel>.withUniqueTopLevelSlots(): List<Panel> {
+        val taken = mutableSetOf<Slot>()
+        return filter { it.depth != 0 || taken.add(it.slot) }
     }
 
     private inline fun <reified T> decodeOrNull(element: JsonElement): T? = try {

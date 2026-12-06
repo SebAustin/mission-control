@@ -47,10 +47,10 @@ object PanelWindows {
     fun show(briefing: Briefing, navigator: SpatialNavigator) {
         closeAll(navigator)
         current.value = briefing
-        val occupied = mutableSetOf<Slot>()
-        briefing.panels.filterNot { it.closed }.forEach { panel ->
-            synchronized(lock) { pending.addLast(LayoutPlanner.place(panel.slot, occupied.toSet())) }
-            occupied += panel.slot
+        val open = briefing.panels.filter { !it.closed && it.depth == 0 }.associateBy { it.slot }
+        LayoutPlanner.plan(open.keys).forEach { (slot, spec) ->
+            val panel = open.getValue(slot)
+            synchronized(lock) { pending.addLast(spec) }
             navigator.openWindowContainer(PANEL_ID, panel.id, Bundle().apply { putString(ARG_PANEL_ID, panel.id) })
         }
     }
@@ -73,7 +73,10 @@ object PanelWindows {
     /** The `placement` lambda for the Panel container. */
     fun placementFor(context: PlacementContext): Placement {
         val spec = synchronized(lock) { pending.removeFirstOrNull() } ?: return Placement.none()
-        val anchor = resolve(spec.anchor, context.containers) ?: return Placement.none()
+        // If a far Panel's inner anchor isn't registered yet, place it beside the Question Bar instead.
+        val anchor = resolve(spec.anchor, context.containers)
+            ?: resolve(Anchor.QuestionBar, context.containers)
+            ?: return Placement.none()
         return when (spec.side) {
             Side.TOP -> Placement.top(anchor)
             Side.BOTTOM -> Placement.bottom(anchor)

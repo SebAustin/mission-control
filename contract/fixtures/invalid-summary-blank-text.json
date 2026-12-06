@@ -15,6 +15,29 @@
       "content": {
         "text": "   "
       }
+    },
+    {
+      "id": "p-sources",
+      "type": "sources",
+      "title": "Where this comes from",
+      "slot": "right",
+      "parentId": null,
+      "depth": 0,
+      "closed": false,
+      "content": {
+        "items": [
+          {
+            "title": "Falcon 9 first-stage landing tests",
+            "url": "https://en.wikipedia.org/wiki/Falcon_9_first-stage_landing_tests",
+            "publisher": "en.wikipedia.org"
+          },
+          {
+            "title": "How reusable rockets work",
+            "url": "https://www.nasa.gov/reusable-rockets",
+            "publisher": null
+          }
+        ]
+      }
     }
   ]
 }

@@ -30,6 +30,8 @@ class HttpBriefingSource(
     private val installId: () -> String,
     private val transport: HttpTransport = UrlConnectionTransport,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Told about every transport failure before it becomes [FailureReason.NETWORK], so it isn't lost. */
+    private val onTransportError: (IOException) -> Unit = {},
 ) : BriefingSource {
 
     override suspend fun ask(question: String): BriefingOutcome {
@@ -44,6 +46,7 @@ class HttpBriefingSource(
                 val reply = transport.post("${baseUrl.trimEnd('/')}/api/briefing", body)
                 ProxyResponse.parse(reply.body)
             } catch (e: IOException) {
+                onTransportError(e)
                 BriefingOutcome.Failed(FailureReason.NETWORK)
             }
         }

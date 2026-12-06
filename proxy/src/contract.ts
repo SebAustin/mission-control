@@ -4,6 +4,10 @@ import { z } from "zod";
 
 export const MAX_QUESTION_LENGTH = 500;
 export const MAX_PANELS = 12;
+/** Top-level (depth 0) Panels in a Briefing, each in its own Slot. */
+export const MIN_TOP_LEVEL_PANELS = 2;
+export const MAX_TOP_LEVEL_PANELS = 6;
+export const MAX_SOURCES = 12;
 
 export const SlotSchema = z.enum(["center", "left", "right", "farLeft", "farRight", "below"]);
 
@@ -14,6 +18,16 @@ const nonBlank = (max: number) =>
     .refine((s) => s.trim().length > 0, "must not be blank");
 
 export const SummaryContentSchema = z.object({ text: nonBlank(4000) }).strict();
+
+export const SourceItemSchema = z
+  .object({
+    title: nonBlank(200),
+    url: z.url({ protocol: /^https?$/ }).max(2000),
+    publisher: z.string().max(80).nullable(),
+  })
+  .strict();
+
+export const SourcesContentSchema = z.object({ items: z.array(SourceItemSchema).min(1).max(MAX_SOURCES) }).strict();
 
 const PanelBase = {
   id: nonBlank(64),
@@ -26,6 +40,7 @@ const PanelBase = {
 
 export const PanelSchema = z.discriminatedUnion("type", [
   z.object({ ...PanelBase, type: z.literal("summary"), content: SummaryContentSchema }).strict(),
+  z.object({ ...PanelBase, type: z.literal("sources"), content: SourcesContentSchema }).strict(),
 ]);
 
 export const BriefingSchema = z
@@ -36,10 +51,30 @@ export const BriefingSchema = z
     isSample: z.boolean(),
     panels: z.array(PanelSchema).min(1).max(MAX_PANELS),
   })
-  .strict();
+  .strict()
+  .superRefine((briefing, ctx) => {
+    const topLevel = briefing.panels.filter((p) => p.depth === 0);
+    if (topLevel.length < MIN_TOP_LEVEL_PANELS || topLevel.length > MAX_TOP_LEVEL_PANELS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["panels"],
+        message: `needs ${MIN_TOP_LEVEL_PANELS}-${MAX_TOP_LEVEL_PANELS} top-level Panels, got ${topLevel.length}`,
+      });
+    }
+    const slots = topLevel.map((p) => p.slot);
+    if (new Set(slots).size !== slots.length) {
+      ctx.addIssue({ code: "custom", path: ["panels"], message: "two top-level Panels share a Slot" });
+    }
+    const ids = briefing.panels.map((p) => p.id);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({ code: "custom", path: ["panels"], message: "Panel ids must be unique" });
+    }
+  });
 
 export type Briefing = z.infer<typeof BriefingSchema>;
 export type Panel = z.infer<typeof PanelSchema>;
+export type Slot = z.infer<typeof SlotSchema>;
+export type SourceItem = z.infer<typeof SourceItemSchema>;
 
 export const BriefingRequestSchema = z
   .object({

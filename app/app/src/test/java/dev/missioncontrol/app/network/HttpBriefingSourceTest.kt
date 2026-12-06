@@ -16,7 +16,7 @@ class HttpBriefingSourceTest {
 
     private val installId = "3f6c1a52-9a0e-4c1e-8f3c-2b8f9c1d7e41"
     private val validBriefing =
-        requireNotNull(javaClass.classLoader?.getResource("valid-summary-briefing.json")).readText()
+        requireNotNull(javaClass.classLoader?.getResource("valid-summary-and-sources-briefing.json")).readText()
 
     private fun source(baseUrl: String, transport: HttpTransport) = HttpBriefingSource(
         baseUrl = baseUrl,
@@ -59,8 +59,13 @@ class HttpBriefingSourceTest {
     @Test
     fun `io failures become network failures`() = runTest {
         val transport = HttpTransport { _, _ -> throw IOException("offline") }
-        val outcome = HttpBriefingSource("https://p.example", { installId }, transport, StandardTestDispatcher(testScheduler)).ask("Q?")
+        val reported = mutableListOf<String?>()
+        val outcome = HttpBriefingSource(
+            "https://p.example", { installId }, transport, StandardTestDispatcher(testScheduler),
+            onTransportError = { reported += it.message },
+        ).ask("Q?")
         assertEquals(BriefingOutcome.Failed(FailureReason.NETWORK), outcome)
+        assertEquals("the cause is reported, not swallowed", listOf("offline"), reported)
     }
 
     @Test

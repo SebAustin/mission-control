@@ -7,7 +7,7 @@ import org.junit.Test
 class ProxyResponseTest {
 
     private val validBriefing =
-        requireNotNull(javaClass.classLoader?.getResource("valid-summary-briefing.json")).readText()
+        requireNotNull(javaClass.classLoader?.getResource("valid-summary-and-sources-briefing.json")).readText()
 
     @Test
     fun `ok envelope yields a valid Briefing`() {

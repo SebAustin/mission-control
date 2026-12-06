@@ -9,28 +9,53 @@ class BriefingValidatorTest {
     private fun fixture(name: String): String =
         requireNotNull(javaClass.classLoader?.getResource(name)) { "Missing fixture $name" }.readText()
 
-    @Test
-    fun `valid summary fixture produces a Briefing with one Summary Panel in the center Slot`() {
-        val result = BriefingValidator.validate(fixture("valid-summary-briefing.json"))
+    private fun valid(name: String): Briefing {
+        val result = BriefingValidator.validate(fixture(name))
+        assertTrue("$name should validate", result is BriefingValidation.Valid)
+        return (result as BriefingValidation.Valid).briefing
+    }
 
-        assertTrue(result is BriefingValidation.Valid)
-        val briefing = (result as BriefingValidation.Valid).briefing
+    @Test
+    fun `valid fixture produces a Summary in the center Slot and a Sources list on the right`() {
+        val briefing = valid("valid-summary-and-sources-briefing.json")
+
         assertEquals("How do reusable rockets land?", briefing.question)
-        assertEquals(1, briefing.panels.size)
-        val panel = briefing.panels.single()
-        assertEquals(Slot.CENTER, panel.slot)
-        assertEquals("Landing on the engines", panel.title)
-        assertTrue(panel.content is PanelContent.Summary)
+        assertEquals(listOf(Slot.CENTER, Slot.RIGHT), briefing.panels.map { it.slot })
+        assertEquals("Landing on the engines", briefing.panels[0].title)
+        assertTrue(briefing.panels[0].content is PanelContent.Summary)
+        val sources = briefing.panels[1].content as PanelContent.Sources
+        assertEquals(
+            listOf(
+                SourceItem("Falcon 9 first-stage landing tests", "https://en.wikipedia.org/wiki/Falcon_9_first-stage_landing_tests", "en.wikipedia.org"),
+                SourceItem("How reusable rockets work", "https://www.nasa.gov/reusable-rockets", null),
+            ),
+            sources.items,
+        )
     }
 
     @Test
-    fun `blank summary text leaves nothing valid`() {
-        assertTrue(BriefingValidator.validate(fixture("invalid-summary-blank-text.json")) is BriefingValidation.NothingSurvived)
+    fun `a Sources Panel with no items is dropped and the Summary survives`() {
+        assertEquals(listOf(Slot.CENTER), valid("invalid-sources-empty.json").panels.map { it.slot })
     }
 
     @Test
-    fun `unknown slot leaves nothing valid`() {
-        assertTrue(BriefingValidator.validate(fixture("invalid-unknown-slot.json")) is BriefingValidation.NothingSurvived)
+    fun `a Sources Panel with a non-web URL is dropped and the Summary survives`() {
+        assertEquals(listOf("p-summary"), valid("invalid-sources-bad-url.json").panels.map { it.id })
+    }
+
+    @Test
+    fun `a second top-level Panel in an occupied Slot is dropped`() {
+        assertEquals(listOf("p-summary"), valid("invalid-duplicate-slot.json").panels.map { it.id })
+    }
+
+    @Test
+    fun `a blank Summary is dropped and the Sources survive`() {
+        assertEquals(listOf("p-sources"), valid("invalid-summary-blank-text.json").panels.map { it.id })
+    }
+
+    @Test
+    fun `a Panel in an unknown Slot is dropped and the Sources survive`() {
+        assertEquals(listOf("p-sources"), valid("invalid-unknown-slot.json").panels.map { it.id })
     }
 
     @Test
@@ -45,13 +70,13 @@ class BriefingValidatorTest {
 
     @Test
     fun `invalid panels are dropped while valid ones survive`() {
-        val mixed = fixture("valid-summary-briefing.json").replace(
+        val mixed = fixture("valid-summary-and-sources-briefing.json").replace(
             "\"panels\": [",
             """"panels": [{"id":"bad","type":"summary","title":"","slot":"left","parentId":null,"depth":0,"closed":false,"content":{"text":"x"}},""",
         )
         val result = BriefingValidator.validate(mixed)
 
         assertTrue(result is BriefingValidation.Valid)
-        assertEquals(listOf("p-summary"), (result as BriefingValidation.Valid).briefing.panels.map { it.id })
+        assertEquals(listOf("p-summary", "p-sources"), (result as BriefingValidation.Valid).briefing.panels.map { it.id })
     }
 }

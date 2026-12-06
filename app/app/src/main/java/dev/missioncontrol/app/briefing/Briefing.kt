@@ -21,7 +21,11 @@ data class Panel(
 
 sealed interface PanelContent {
     data class Summary(val text: String) : PanelContent
+    data class Sources(val items: List<SourceItem>) : PanelContent
 }
+
+/** One web page a Briefing drew on. [publisher] is the site's host name, when known. */
+data class SourceItem(val title: String, val url: String, val publisher: String?)
 
 enum class Slot(val wireName: String) {
     CENTER("center"),

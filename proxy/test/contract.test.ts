@@ -22,3 +22,23 @@ describe("Briefing contract (shared fixtures)", () => {
     });
   }
 });
+
+describe("Briefing contract rules", () => {
+  const valid = load("valid-summary-and-sources-briefing.json") as { panels: Record<string, unknown>[] };
+  const issues = (name: string) =>
+    BriefingSchema.safeParse(load(name)).error?.issues.map((i) => i.message).join(" | ") ?? "";
+
+  it("rejects each invalid fixture for its own reason", () => {
+    expect(issues("invalid-duplicate-slot.json")).toContain("share a Slot");
+    expect(issues("invalid-single-top-level-panel.json")).toContain("top-level Panels");
+    expect(issues("invalid-sources-bad-url.json")).toMatch(/url|URL/);
+    expect(issues("invalid-sources-empty.json")).toMatch(/>=1|at least|too small|Too small/i);
+  });
+
+  it("allows at most 6 top-level Panels", () => {
+    const slots = ["center", "left", "right", "farLeft", "farRight", "below", "center"];
+    const panels = slots.map((slot, i) => ({ ...valid.panels[0], id: `p${i}`, slot }));
+    expect(BriefingSchema.safeParse({ ...valid, panels: panels.slice(0, 6) }).success).toBe(true);
+    expect(BriefingSchema.safeParse({ ...valid, panels }).success).toBe(false);
+  });
+});
