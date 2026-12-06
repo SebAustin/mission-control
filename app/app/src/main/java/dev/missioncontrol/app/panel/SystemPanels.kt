@@ -13,16 +13,14 @@ data class SystemPanel(
 
 object SystemPanels {
 
-    /**
-     * The System Panel a failure opens, or null if it's still shown as the Question Bar's one-line status.
-     * Only `rate_limited` gets a Panel for now; ticket 08 adds the Retry-able Error Panel for the rest.
-     */
-    fun forFailure(reason: FailureReason): SystemPanel? = when (reason) {
-        FailureReason.RATE_LIMITED -> SystemPanel(
-            title = R.string.error_rate_limited_title,
-            body = R.string.error_rate_limited_body,
-            canRetry = false,
-        )
-        else -> null
+    /** The Error Panel for a failed Briefing. Retry is offered only where trying again can help. */
+    fun forFailure(reason: FailureReason): SystemPanel = when (reason) {
+        FailureReason.RATE_LIMITED -> SystemPanel(R.string.error_rate_limited_title, R.string.error_rate_limited_body, canRetry = false)
+        FailureReason.NETWORK -> SystemPanel(R.string.error_network_title, R.string.error_network_body, canRetry = true)
+        FailureReason.TIMEOUT -> SystemPanel(R.string.error_timeout_title, R.string.error_timeout_body, canRetry = true)
+        FailureReason.UPSTREAM -> SystemPanel(R.string.error_upstream_title, R.string.error_upstream_body, canRetry = true)
+        FailureReason.NOTHING_VALID -> SystemPanel(R.string.error_nothing_valid_title, R.string.error_nothing_valid_body, canRetry = true)
+        FailureReason.INVALID_REQUEST -> SystemPanel(R.string.error_invalid_request_title, R.string.error_invalid_request_body, canRetry = false)
+        FailureReason.NOT_CONFIGURED -> SystemPanel(R.string.error_not_configured_title, R.string.error_not_configured_body, canRetry = false)
     }
 }

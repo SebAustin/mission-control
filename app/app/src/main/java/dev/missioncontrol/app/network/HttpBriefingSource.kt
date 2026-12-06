@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 
 /** Asks the proxy for a Briefing. Never throws: every failure becomes a [BriefingOutcome.Failed]. */
@@ -47,7 +48,7 @@ class HttpBriefingSource(
                 ProxyResponse.parse(reply.body)
             } catch (e: IOException) {
                 onTransportError(e)
-                BriefingOutcome.Failed(FailureReason.NETWORK)
+                BriefingOutcome.Failed(if (e is SocketTimeoutException) FailureReason.TIMEOUT else FailureReason.NETWORK)
             }
         }
     }

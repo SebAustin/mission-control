@@ -76,4 +76,11 @@ class HttpBriefingSourceTest {
         assertEquals(BriefingOutcome.Failed(FailureReason.NOT_CONFIGURED), outcome)
         assertEquals(false, called)
     }
+
+    @Test
+    fun `a read timeout is reported as a timeout, not a network failure`() = runTest {
+        val transport = HttpTransport { _, _ -> throw java.net.SocketTimeoutException("Read timed out") }
+        val outcome = HttpBriefingSource("https://p.example", { installId }, transport, StandardTestDispatcher(testScheduler)).ask("Q?")
+        assertEquals(BriefingOutcome.Failed(FailureReason.TIMEOUT), outcome)
+    }
 }

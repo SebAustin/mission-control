@@ -117,4 +117,12 @@ class BriefingValidatorTest {
             assertEquals(name, listOf("p-summary", "p-sources"), valid(name).panels.map { it.id })
         }
     }
+
+    @Test
+    fun `a Briefing whose Panels are all invalid leaves nothing valid`() {
+        val allBroken = fixture("valid-summary-and-sources-briefing.json")
+            .replace("\"slot\": \"center\"", "\"slot\": \"behind\"")
+            .replace("\"slot\": \"right\"", "\"slot\": \"above\"")
+        assertTrue(BriefingValidator.validate(allBroken) is BriefingValidation.NothingSurvived)
+    }
 }

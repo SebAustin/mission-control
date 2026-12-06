@@ -5,11 +5,21 @@
     <string name="question_bar_ask">Ask</string>
     <string name="question_bar_asking">Asking…</string>
     <string name="status_preparing">Preparing your Briefing…</string>
-    <string name="status_rate_limited">You\'ve reached today\'s Briefing limit. Try again tomorrow.</string>
-    <string name="status_network">Couldn\'t reach Mission Control. Check your connection and try again.</string>
-    <string name="status_not_configured">This build has no proxy URL configured.</string>
-    <string name="status_upstream">The Briefing couldn\'t be prepared. Please try again.</string>
     <string name="error_rate_limited_title">Daily limit reached</string>
     <string name="error_rate_limited_body">You\'ve used all 20 of today\'s Briefings on this device. New Briefings open again tomorrow (UTC). Until then, you can reopen past Briefings from History or explore a Sample Briefing.</string>
+    <string name="error_network_title">Can\'t reach Mission Control</string>
+    <string name="error_network_body">The headset couldn\'t connect to the Briefing service. Check the connection and Retry. Sample Briefings and History work offline.</string>
+    <string name="error_timeout_title">The Briefing took too long</string>
+    <string name="error_timeout_body">Researching this Question took longer than expected. Retry, or ask a narrower Question.</string>
+    <string name="error_upstream_title">The Briefing couldn\'t be prepared</string>
+    <string name="error_upstream_body">The research service couldn\'t answer this Question just now, or chose not to. Retry, or ask it a different way.</string>
+    <string name="error_nothing_valid_title">The answer couldn\'t be laid out</string>
+    <string name="error_nothing_valid_body">A Briefing came back, but none of its Panels could be shown. Retry to prepare it again.</string>
+    <string name="error_invalid_request_title">That Question couldn\'t be sent</string>
+    <string name="error_invalid_request_body">Questions need between 1 and 500 characters. Edit it in the Question Bar and Ask again.</string>
+    <string name="error_not_configured_title">No Briefing service set up</string>
+    <string name="error_not_configured_body">This build doesn\'t know where the Briefing service is. Rebuild it with missionControl.proxyUrl set.</string>
+    <string name="error_retry">Retry</string>
+    <string name="error_retrying">Retrying…</string>
     <string name="panel_unavailable">This Panel is no longer available.</string>
 </resources>

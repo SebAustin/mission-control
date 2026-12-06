@@ -13,11 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.Text
 import dev.missioncontrol.app.R
 import dev.missioncontrol.app.briefing.Panel
 import dev.missioncontrol.app.briefing.PanelContent
 import dev.missioncontrol.app.briefing.SourceItem
+import dev.missioncontrol.app.question.BriefingSession
 import dev.missioncontrol.app.spatial.PanelWindows
 
 /** Content of one Panel window. [panelId] comes from the window's open() bundle. */
@@ -59,12 +61,19 @@ private fun SystemPanelWindow() {
         Text(text = stringResource(R.string.panel_unavailable), modifier = Modifier.padding(32.dp))
         return
     }
+    val session by BriefingSession.active.collectAsState()
+    val isRetrying = session?.state?.collectAsState()?.value?.isAsking == true
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(text = stringResource(shown.title), fontSize = 28.sp)
         Text(text = stringResource(shown.body), fontSize = 20.sp, lineHeight = 30.sp)
+        if (shown.canRetry) {
+            Button(onClick = { session?.retry() }, enabled = session != null && !isRetrying) {
+                Text(text = stringResource(if (isRetrying) R.string.error_retrying else R.string.error_retry))
+            }
+        }
     }
 }
 

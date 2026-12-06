@@ -7,7 +7,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-enum class FailureReason { RATE_LIMITED, INVALID_REQUEST, UPSTREAM, NETWORK, NOTHING_VALID, NOT_CONFIGURED }
+enum class FailureReason { RATE_LIMITED, INVALID_REQUEST, UPSTREAM, NETWORK, TIMEOUT, NOTHING_VALID, NOT_CONFIGURED }
 
 sealed interface BriefingOutcome {
     data class Ready(val briefing: Briefing) : BriefingOutcome
